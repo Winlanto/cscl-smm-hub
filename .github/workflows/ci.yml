@@ -1,0 +1,53 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Lint, Test, Build & Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cscl_smm_hub_ci
+      R2_ACCOUNT_ID: ci-placeholder-account
+      R2_ACCESS_KEY_ID: ci-placeholder-key
+      R2_SECRET_ACCESS_KEY: ci-placeholder-secret
+      R2_BUCKET_NAME: cscl-smm-media-ci
+      R2_PUBLIC_URL: https://media.example.com
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run Vitest
+        run: npm test
+
+      - name: Build Next.js production bundle
+        run: npm run build
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
