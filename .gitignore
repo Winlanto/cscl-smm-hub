@@ -35,8 +35,6 @@ yarn-error.log*
 .env.*
 !.env.example
 
-# Local AI Agent rules (kept local, excluded from public repo)
-AGENTS.md
 
 # vercel
 .vercel
