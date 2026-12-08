@@ -1,6 +1,6 @@
 # CSCL SMM Hub — Technical Specification & Architecture (SRS & SAD / Design Doc)
 
-**Document Status:** Approved for Development (v2.3 — Evolutionary Schema, Top-Down Walking Skeleton & N-to-1 Channel Mapping)  
+**Document Status:** Approved for Development (v2.4 — Top-Down Walking Skeleton, Vitest + CI Quality Gate & AI-Assisted Engineering Workflow)  
 **Repository:** `cscl-smm-hub`  
 **System Type:** Internal Corporate Web Dashboard (Internal Tool / B2B SaaS Architecture) hosted on a dedicated subdomain within the CSCL ecosystem.  
 **Repository Mode & License:** Public Source-Available (`UNLICENSED` / All Rights Reserved — public code visibility for engineering portfolio review with legal prohibition of commercial copying and strict Zero Secrets in Code isolation).
@@ -34,7 +34,7 @@ The UI architecture is divided into dedicated operational screens with zero func
 - `/analytics` **(Sponsor Analytics & Reports):** Aggregated metrics dashboard (views, likes, reactions + exact click counts synced from the main CSCL website tracker) filterable by category, sponsor campaigns, and tournament dates for exporting reports.
 - `/posts/new` **(Multi-Posting Constructor):** Primary workspace for creating posts:
   - Category selector (`ANNOUNCEMENT`, `STANDINGS`, `CS2_NEWS`, `SPONSOR`) with automatic default active Discord channel pre-selection (when the category has a single active channel; when multiple active sponsor channels exist, the operator picks the target channel without overwriting manual overrides) and "Pre-fill from category exemplar" action.
-  - Master Markdown editor, dynamic Discord timestamp generator, and Drag-and-Drop banner uploader connected directly to Cloudflare R2 (S3).
+  - Master Markdown editor, dynamic Discord timestamp generator, and 0–1 banner uploader (PNG/JPG) featuring instant local preview via `URL.createObjectURL` (with `URL.revokeObjectURL` cleanup on replacement/removal) and deferred direct `PUT` upload to Cloudflare R2 (S3) triggered on form Submit.
   - Dynamic target cards list (Smart Defaults + "+" button powered by `useFieldArray`): initializes with a configurable default preset of active registered platforms; any card can be removed in one click (0 cards allowed for `DRAFT`, minimum 1 required for publishing/scheduling), while "+" only offers unused `(platform, channelKey)` pairs from currently implemented adapters (blocking duplicates in the UI) with optional `customText` overrides and platform metadata (Discord role pings, link preview toggles).
   - Tabbed **Live Preview** panel powered by `useWatch` and reactive character counters per card.
 - `/posts/[id]` **(Post Inspector, Logs & Editor):** Full edit form for `DRAFT` and `SCHEDULED` posts; granular delivery status monitor, raw JSONB API response viewer, and per-target Retry actions for `FAILED` targets. For already published posts (`PUBLISHED`), supports dual-mode editing via saved `externalId`: in-place native editing (`NATIVE_EDIT` enabled by default for Discord, Telegram, and CSCL Website) and opt-in delete-and-repost replacement (`REPLACE_ON_EDIT` via an unchecked-by-default "Recreate post" checkbox for X/Twitter and FACEIT to protect the free X API write quota and existing tweet view counts). For already published posts (`PUBLISHED`), target cards cannot be silently removed from the form — removal requires an explicit "Delete post on platform" action (`adapter.delete(externalId)`).
@@ -52,6 +52,8 @@ The UI architecture is divided into dedicated operational screens with zero func
 | **FACEIT**       | `FACEIT`   | 340 (max 3 lines to prevent "Read more" truncation) | Yes                                        | 1               | FACEIT Organizer / Hub API                     |
 | **CSCL Website** | `SITE`     | 2000                                                | Yes (Full MD)                              | 10              | Internal Protected REST / Webhook              |
 
+_Note (MVP Media Unification): The table above reflects hard external platform API ceilings. In the MVP, the editor UI and Zod v4 validation restrict each post to 0–1 universal banner image (PNG/JPG, natively supported across all 5 platforms without transcoding), while the database schema (`Post.mediaUrls: String[]`) and `PublishPayload` contract retain string arrays for historical Backfill compatibility and future multi-image expansion without schema migrations._
+
 ---
 
 # 4. Approved Technology Stack (2026)
@@ -67,6 +69,7 @@ Engineered around the **Zero-Bloat Production Stack** principle — enterprise r
 - **Authentication:** Better Auth (Discord OAuth, Steam OpenID, Email + server-side `ALLOWED_USERS_WHITELIST` hook).
 - **Logging:** Custom zero-dependency structured JSON logger (`src/lib/logger.ts`).
 - **Infrastructure:** Docker & Docker Compose + 1-minute system `crontab` trigger (deliberately excluding Redis, BullMQ, and external message brokers).
+- **Testing & CI Quality Gate:** Vitest (unit and integration testing for Zod v4 schemas, OWASP media validation, adapter contracts, scheduler logic, and backfill clustering; heavy E2E/Playwright deliberately deferred per YAGNI) + GitHub Actions CI Quality Gate (`npm run typecheck`, `npm run lint`, `npm test`, `next build`) prior to deployment.
 
 ---
 
@@ -74,13 +77,22 @@ Engineered around the **Zero-Bloat Production Stack** principle — enterprise r
 
 ```text
 cscl-smm-hub/
-├── .github/workflows/deploy.yml # Automated CI/CD server deployment on git push
+├── .github/
+│   ├── agents/                  # AI engineering role profiles
+│   │   ├── builder.agent.md     # Code generation and UI implementation
+│   │   ├── reviewer.agent.md    # Read-only audit and compliance profile
+│   │   └── qa.agent.md          # Isolated test generation profile (Stage 2+)
+│   └── workflows/
+│       ├── ci.yml               # Automated CI Quality Gate: typecheck, lint, Vitest, build
+│       └── deploy.yml           # Automated CI/CD server deployment on git push
 ├── .env.example                 # Sanitized environment variable template (zero secrets)
+├── AGENTS.md                    # Compact vendor-agnostic AI engineering rules (60-100 lines)
 ├── LICENSE                      # Proprietary All Rights Reserved (Source-Available) license
 ├── README.md                    # Portfolio showcase (screenshots, business impact, stack)
 ├── docker-compose.yml           # PostgreSQL 17 and application containers
 ├── Dockerfile                   # Multi-stage Next.js build (standalone mode)
 ├── prisma.config.ts             # Prisma 7 CLI & migration datasource configuration
+├── vitest.config.ts             # Vitest configuration for core logic tests
 ├── prisma/
 │   ├── schema.prisma            # Database schema (evolves incrementally across stages)
 │   └── backfill.ts              # CLI script for historical post import (Discord/TG/Site)
@@ -96,7 +108,8 @@ cscl-smm-hub/
     │   ├── (dashboard)/         # Protected Route Group with App Shell (layout.tsx: footerless sidebar + <main> max-w-6xl): /, /calendar, /posts, /analytics, /posts/new, /posts/[id], /settings
     │   └── api/
     │       ├── auth/[...all]/   # Better Auth handler
-    │       └── cron/publish/    # Protected 1-minute scheduler endpoint
+    │       ├── cron/publish/    # Protected 1-minute scheduler endpoint
+    │       └── health/route.ts  # Application container healthcheck endpoint
     ├── config/
     │   ├── env.ts               # Zod v4 validation for process.env (incremental YAGNI schema)
     │   └── platforms.ts         # Platform limits, categories, and Discord channel registry
@@ -107,7 +120,7 @@ cscl-smm-hub/
     │   ├── social/              # Adapter Pattern for external social APIs
     │   │   ├── types.ts         # SocialPlatformAdapter contract + timeout wrapper
     │   │   ├── discord.ts       # Multi-channel Discord publishing + role pings
-    │   │   ├── telegram.ts      # Text, photo, and MediaGroup Telegram publishing
+    │   │   ├── telegram.ts      # Text and single-photo Telegram publishing (MediaGroup reserved for future expansion & Backfill)
     │   │   ├── site.ts          # CSCL Website publishing
     │   │   ├── twitter.ts       # X (Twitter) publishing
     │   │   ├── faceit.ts        # FACEIT publishing
@@ -251,7 +264,7 @@ export interface SocialPlatformAdapter {
 ## 7.2. Fault-Tolerant Scheduler & Stale Lock Recovery (Stage 2)
 
 1. **Stale Lock Recovery:** Before locking new jobs, the worker resets any `PROCESSING` posts whose `updatedAt` timestamp is older than 5 minutes (recovering from container restarts) back to `SCHEDULED`.
-2. **Atomic Lock:** Selects posts with `status = 'SCHEDULED'` and `scheduledFor <= NOW()`, atomically transitioning them to `PROCESSING`.
+2. **Atomic Lock:** Selects posts with `status = 'SCHEDULED'` and `scheduledFor <= NOW()`, transactionally claiming them using PostgreSQL row-level locking (`FOR UPDATE SKIP LOCKED` or a conditional `UPDATE ... WHERE status = 'SCHEDULED' AND scheduled_for <= NOW()`) to transition them atomically to `PROCESSING`, preventing race conditions and duplicate publishing during overlapping cron invocations.
 3. **Isolated Concurrent Dispatch:** All child `PostTarget` records (`status = 'PENDING'`) execute concurrently via `Promise.allSettled()`. Transient HTTP errors (502, 503, 429) trigger up to 3 automatic retries.
 4. **Status Aggregation:** The master `Post` status resolves automatically to `PUBLISHED`, `PARTIAL`, or `FAILED`.
 
@@ -259,23 +272,34 @@ export interface SocialPlatformAdapter {
 
 - **Registry-Driven UI & Three-Layer Duplicate Protection (Poka-Yoke):** The `/posts/new` constructor and "+" button render strictly from implemented and registered adapters in `src/config/platforms.ts` / `src/services/social/index.ts` rather than the raw database `Platform` enum, enabling incremental one-by-one platform rollout without dead cards. Uniqueness of `(platform, channelKey)` pairs is enforced across three layers: disabling/hiding already selected platforms and Discord channels in the UI, `.superRefine()` validation in Zod v4, and `@@unique([postId, platform, channelKey])` in PostgreSQL.
 - **Unified Timezone Standard:** All database timestamps are stored strictly in UTC, while the calendar and editor UI display times in the selected tournament timezone (e.g., CET/MSK) paired with a dynamic Discord timestamp generator.
-- **Client-Side Media Pre-Validation:** Prior to uploading to Cloudflare R2, the client validates file format (PNG/JPG/WEBP) and size (up to 5 MB), preventing downstream Telegram and X API rejections at publication time.
+- **Client-Side Media Pre-Validation & Deferred Submit Upload (0–1 Banner):** In the MVP, each post accepts 0–1 image strictly in PNG or JPG format (excluding WebP and client/server transcoding for 100% native compatibility across all 5 platform APIs, including Telegram and FACEIT), sized between 1 byte and 5 MB, verified client-side via binary file signatures (PNG/JPEG magic bytes). Prior to Submit, previews render locally via `URL.createObjectURL` (calling `URL.revokeObjectURL` on replacement), and form submission locks across the entire "direct `PUT` to Cloudflare R2 -> Server Action" sequence to prevent duplicate submissions and orphaned uploads from abandoned tabs.
 - **Accidental Push Guard:** The "Publish Now" action requires confirmation to prevent accidental immediate publishing during weekly batch-scheduling sessions.
 - **Time-Window Clustering Backfill & Two-Tier Disaster Recovery:** The synchronization service fetches active posts from the fixed archive epoch date (`ARCHIVE_EPOCH_DATE` in `.env`) from all Discord channels in the registry (including `archived: true` channels from past sponsor contracts) with deterministic N-to-1 category mapping (`#announcements` -> `ANNOUNCEMENT`, `#league-standings` -> `STANDINGS`, `#cs2-news` -> `CS2_NEWS`, `#esea-latest-news` and other sponsor channels -> `SPONSOR`), the CSCL Website API, and Telegram JSON exports, normalizing timestamps to UTC. If platforms have one publication on a given calendar day, they are automatically merged into a single master `Post` with multiple `PostTarget` cards; if multiple posts were published on the same day, they are clustered by the nearest time window (plus or minus 30 minutes). Enforced by the unique constraint on `platform` and `externalId`, the sync process is fully idempotent (`upsert`) and reconstructs 100% of the published archive and exemplars directly from external platforms in the event of complete database loss, while future scheduled posts (`SCHEDULED`) and drafts (`DRAFT`) are protected via an automated daily PostgreSQL dump (`pg_dump`) uploaded to Cloudflare R2 object storage.
+- **Orphaned Media Lifecycle (Cloudflare R2):** Deleting a post or replacing a banner in a `DRAFT` (Task 2.1) invokes `DeleteObjectCommand` strictly for media URLs matching the `R2_PUBLIC_URL` prefix that are not referenced by any other `Post` record (protecting external historical Backfill URLs and shared banners on "+7 days" cloned posts). Deferred upload on Submit eliminates abandoned-tab bucket clutter, while rare partial failures between a completed R2 `PUT` and PostgreSQL persistence remain a documented MVP trade-off (mitigable later via an R2 Lifecycle Rule).
+- **CDN Media Previews:** Banners hosted on the public Cloudflare R2 CDN render via standard `<img>` elements rather than proxying through `next/image` optimization, avoiding redundant container load and `images.remotePatterns` configuration.
 
 ## 7.4. Source-Available Licensing, Documentation & GitHub CI/CD Updates
 
 - **Proprietary Code Protection (Source-Available):** The GitHub repository is public for engineering portfolio review but legally protected against unauthorized use. `package.json` enforces `"private": true` and `"license": "UNLICENSED"`, paired with a root `LICENSE` file stating `Copyright (c) 2026 CSCL. All Rights Reserved.`
 - **Zero Secrets in Code Policy:** All API credentials, Discord webhook URLs, Cloudflare R2 keys, and `ALLOWED_USERS_WHITELIST` are stored strictly in the server-side `.env` file (excluded via `.gitignore`). Only a sanitized `.env.example` template is committed to Git.
 - **Two-Tier Documentation:** This SRS & SAD specification lives in `docs/ARCHITECTURE.md` for deep technical review by engineering leads, while the root `README.md` serves as a visual product showcase featuring business impact metrics, architecture diagrams, and UI screenshots.
-- **Continuous Deployment via GitHub (GitHub Actions CI/CD):** Once deployed, all future updates are shipped via a standard `git push` to the `main` branch. The `.github/workflows/deploy.yml` pipeline automatically connects to the CSCL server over SSH, pulls the latest commit, runs database migrations (`npx prisma migrate deploy`), and rebuilds/restarts the Docker container with zero downtime or manual intervention.
+- **Continuous Deployment via GitHub (GitHub Actions CI/CD):** Once deployed, all future updates are shipped via a standard `git push` to the `main` branch. An automated CI Quality Gate (`.github/workflows/ci.yml`) runs `npm run typecheck`, `npm run lint`, `npm test` (Vitest), and `next build` on every push/PR before `.github/workflows/deploy.yml` automatically connects to the CSCL server over SSH, pulls verified commits, runs database migrations (`npx prisma migrate deploy`), and rebuilds/restarts the Docker container with zero downtime or manual intervention.
 
 ## 7.5. Non-Functional Requirements (NFR / Quality Attributes) & Server Actions Contract
 
-- **Security:** Strict Server/Client module boundary (never import `db.ts`, `env.ts`, or `r2.ts` in `"use client"` components), server-side Zod v4 input validation and session/`ALLOWED_USERS_WHITELIST` enforcement inside every Server Action, OWASP-compliant media uploads (server-generated `crypto.randomUUID()` + MIME whitelist), and Zero Secrets in Code.
+- **Security:** Strict Server/Client module boundary (never import `db.ts`, `env.ts`, or `r2.ts` in `"use client"` components), server-side Zod v4 input validation and session/`ALLOWED_USERS_WHITELIST` enforcement inside every Server Action (including Presigned `putUrl` generation), hardened OWASP media uploads (server-generated `crypto.randomUUID()` keys, strict `IMAGE_EXT` allowlist limited to `image/png` and `image/jpeg`, 1-byte to 5 MB size validation with cryptographic signing of `content-type` and `content-length` headers in `PutObjectCommand`, Zod v4 validation enforcing `.max(1)` and the `${R2_PUBLIC_URL}/images/{uuid}.(png|jpg)` prefix on `Post.mediaUrls`; server-side antivirus scanning deliberately omitted per YAGNI for an internal Whitelist-gated tool), and Zero Secrets in Code.
 - **Reliability & Data Integrity:** External API failure isolation (`Promise.allSettled`), strict `AbortSignal.timeout(10000)` timeouts, idempotency (`upsert` / `@@unique`), Stale Lock Recovery, UTC-only database timestamps, and ACID transactions for critical state mutations.
 - **Maintainability & Efficiency (Zero-Bloat):** YAGNI, strict TypeScript (`noUncheckedIndexedAccess`, zero `any` and zero `as unknown as`), Adapter + Registry patterns, deliberate exclusion of unnecessary infrastructure (no Redis/BullMQ/Express), and direct client-side R2 uploads via Presigned URLs.
 - **Observability & Unified Server Actions Contract:** Structured JSON server logging (`src/lib/logger.ts`) and persisted JSONB `apiResponse` logs; all Server Actions must return a standardized discriminated union `{ success: true; data: T } | { success: false; error: string }`, never leaking raw stack traces or internal Prisma errors to the client UI.
+
+## 7.6. AI-Assisted Engineering Workflow & Governance
+
+- **Portable Vendor-Agnostic Configuration:** Root `AGENTS.md` (60–100 lines: exact stack versions, explicit anti-legacy rules preventing outdated Next.js 14/15, Zod v3, and legacy Prisma Client patterns, verification commands `npm run typecheck`, `npm run lint`, `npm test`, and a direct pointer to `docs/ARCHITECTURE.md` as Single Source of Truth without duplicating architecture specs) paired with `.github/agents/*.agent.md` using standard YAML frontmatter + Markdown.
+- **Phased Role Separation:** Stage 1 (starting at Task 1.4a) deploys 2 roles — `Builder` (read/search/edit/execute for UI and routine boilerplate) and `Reviewer` (strictly read-only, enforced technically via a `tools` allowlist with zero file-edit capability for diff audits, spec compliance, and debugging). Stage 2 introduces a 3rd role — `QA` — to generate Vitest unit/integration tests and edge cases from the specification in an isolated context, subject to manual review.
+- **Directory-Level Ownership Boundaries:**
+  - **Delegated to Agents (Routine & Boilerplate):** `src/components/**`, UI layouts, tables, forms, standard Zod schemas/DTOs following an approved pattern, test fixtures/mocks (from Stage 2), and long log triage.
+  - **Strict Manual Control (Critical Core):** `prisma/**` (schema, migrations, `backfill.ts`), `src/lib/**` (`db.ts`, `auth.ts`, `logger.ts`), `src/proxy.ts`, `src/services/**` (Cloudflare R2 Presigned URLs, social adapter contracts & external APIs), `src/modules/scheduler/**`, auth/Whitelist/`CRON_SECRET`, transactions, idempotency, and retries.
+- **NFR & Context Hygiene:** Read-only restrictions on `Reviewer` are enforced technically via the `tools` allowlist; for write-capable agents, `.env`, DB/R2 secrets, and PII protection rely on IDE ignore exclusions and operational discipline. Unauthorized package installations and contract edits are strictly prohibited. Follow "1 chat = 1 atomic micro-task" context hygiene and reactive tuning ("1 recurring agent mistake = 1 concise rule in `AGENTS.md`").
 
 ---
 
@@ -288,16 +312,18 @@ Development progresses in vertical slices — starting with an end-to-end workin
 - **Task 1.1 (Bootstrap & Environment):** Initialize `cscl-smm-hub` (Next.js 16, TypeScript strict), configure `docker-compose.yml` with PostgreSQL 17, and implement incremental Zod v4 environment validation (`src/config/env.ts`).
 - **Task 1.2 (Database Schema & Migration):** Define minimal Stage 1 YAGNI `Post` and `PostTarget` models in `prisma/schema.prisma` (with deterministic categories `ANNOUNCEMENT`, `STANDINGS`, `CS2_NEWS` plus an incremental migration adding the abstract `SPONSOR` category before Task 1.4, and unique constraints `@@unique([postId, platform])`, `@@unique([platform, externalId])`), run the initial migration, and create the `src/lib/db.ts` singleton using `@prisma/adapter-pg`.
 - **Task 1.3 (Cloudflare R2 Media Service):** Implement `src/services/storage/r2.ts` using `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` to generate Presigned URLs for direct client banner uploads and return public HTTPS URLs.
-- **Task 1.4 (CSCL Design System, App Shell, Minimal UI, CRUD & R2 Upload Verification):** Integrate official CSCL brand tokens (`src/app/cscl.css` + `@theme inline` in `globals.css`) and `Inter` / `Geist Mono` fonts (`next/font/google`), build the responsive App Shell inside the `(dashboard)` route group (footerless sidebar matching `ms.cscl.gg` + mobile drawer + `max-w-6xl` container inside `<main>`) along with foundational `/posts` and `/posts/new` pages, wire form submission via Server Actions to PostgreSQL, and verify direct client-side banner uploads to Cloudflare R2 via Presigned URLs in the browser.
+- **Task 1.4 (CSCL Design System & App Shell — Baseline):** Integrate official CSCL brand tokens (`src/app/cscl.css` + `@theme inline` in `globals.css`) and `Inter` / `Geist Mono` fonts (`next/font/google`), and build the responsive App Shell inside the `(dashboard)` route group (`AppSidebar` + mobile drawer + `<main>` with `max-w-6xl`).
+- **Task 1.4a (AI-Assisted Workflow, Vitest & CI Quality Gate):** Remove `AGENTS.md` from `.gitignore`, author the compact root `AGENTS.md` (60–100 lines) and 2 agent profiles under `.github/agents/` (`builder.agent.md` and read-only `reviewer.agent.md`), configure minimal Vitest (`vitest.config.ts`), and add `.github/workflows/ci.yml` (`typecheck`, `lint`, `test`, `build`).
+- **Task 1.4b (Base UI `/posts` & `/posts/new`, Server Actions CRUD, Deferred R2 Upload & Initial TDD Unit Tests):** Manually write the first Vitest unit tests following TDD (Red -> Green: boundary cases for 0 bytes, > 5 MB, disallowed MIME types including `image/webp`, `image/svg+xml`, and executables, empty MIME strings, client-side PNG/JPEG magic bytes, and `Post` Zod schema `.max(1)` plus `R2_PUBLIC_URL` prefix enforcement), manually refine `src/services/storage/r2.ts` (narrowing `IMAGE_EXT` to PNG/JPG, validating `size`, and signing `content-type` + `content-length` in `PutObjectCommand`), build `/posts` and `/posts/new` wired via Server Actions to PostgreSQL, and verify live 0–1 banner uploads to Cloudflare R2 on Submit (local `URL.createObjectURL` preview prior to submit, rendering saved banners via `<img>`).
 - **Task 1.5a (Adapter Contract, Active Platform Registry & First Adapter — Discord):** Define `SocialPlatformAdapter`, build the active platform registry (`src/config/platforms.ts` + factory `src/services/social/index.ts`), implement the Discord adapter, add a confirmation-guarded "Publish Now" action, and verify the complete end-to-end cycle on a test Discord channel.
-- **Task 1.5b (Incremental Second Adapter — Telegram):** Implement and register the Telegram adapter in the registry, confirm it automatically surfaces in the UI, and verify real text and image publishing to a test Telegram channel.
+- **Task 1.5b (Incremental Second Adapter — Telegram):** Implement and register the Telegram adapter in the registry, confirm it automatically surfaces in the UI, and verify real text and single-image publishing to a test Telegram channel (while preserving `mediaUrls: string[]` in the `PublishPayload` contract).
 
 ## Stage 2: Post Inspector, Dynamic "+" Targets, Logging & Scheduler Queue
 
-- **Task 2.1 (Post Details `/posts/[id]` & Native Edit/Delete):** Build the `/posts/[id]` view for inspecting, editing, and deleting `DRAFT` posts, displaying per-target statuses, and supporting `NATIVE_EDIT` and deletion via `externalId` for published Discord and Telegram posts.
+- **Task 2.1 (Post Details `/posts/[id]` & Native Edit/Delete):** Build the `/posts/[id]` view for inspecting, editing, and deleting `DRAFT` posts, displaying per-target statuses, supporting `NATIVE_EDIT` and deletion via `externalId` for published Discord and Telegram posts, and executing safe Cloudflare R2 media cleanup via `DeleteObjectCommand` upon post deletion or `DRAFT` banner replacement (strictly for `R2_PUBLIC_URL` keys unreferenced by other `Post` records).
 - **Task 2.2 (Dynamic "+" Target Cards, Smart Defaults & Schema Migration):** Apply the `PostTarget` migration (`channelKey`, `customText`, `metadata`, `apiResponse`, `@@unique([postId, platform, channelKey])`), integrate `react-hook-form` (`useFieldArray`) into `/posts/new` with Smart Defaults pre-population from active platforms, one-click card removal (0 cards allowed for `DRAFT`, minimum 1 for publishing/scheduling), N-to-1 Discord channel registry with `archived` support (auto-selecting the channel on category change when a single active channel exists, or letting the operator choose among multiple active sponsor channels without overwriting manual edits), and 3-layer `(platform, channelKey)` duplicate protection (UI Poka-Yoke + Zod `.superRefine()` + DB), plus display JSONB `apiResponse` logs on `/posts/[id]`.
 - **Task 2.3 (Custom JSON Logger):** Implement the zero-dependency structured logger (`src/lib/logger.ts`) for scheduler events and API error tracking.
-- **Task 2.4 (Scheduler Engine, Cron Endpoint & Granular Retry):** Extend Prisma schema with scheduler fields (`SCHEDULED`, `PROCESSING`, `scheduledFor`, `retryCount`), build `SchedulerService` and the protected `POST /api/cron/publish` route (`CRON_SECRET` verification, stale lock recovery, concurrent `Promise.allSettled` dispatch with retries), and add one-click per-target Retry for `FAILED` cards on `/posts/[id]`.
+- **Task 2.4 (Scheduler Engine, Cron Endpoint & Granular Retry):** Extend Prisma schema with scheduler fields (`SCHEDULED`, `PROCESSING`, `scheduledFor`, `retryCount`), build `SchedulerService` with transactional locking (`FOR UPDATE SKIP LOCKED` or conditional `UPDATE`) and the protected `POST /api/cron/publish` route (`CRON_SECRET` verification, stale lock recovery, concurrent `Promise.allSettled` dispatch with retries), add one-click per-target Retry for `FAILED` cards on `/posts/[id]`, and introduce the 3rd agent role **QA** (`.github/agents/qa.agent.md`) to expand Vitest coverage across scheduler locking, Stale Lock Recovery, status aggregation, and mocked adapters.
 
 ## Stage 3: Production UI, Calendar, Live Preview, Remaining Adapters & History Backfill
 
@@ -309,10 +335,16 @@ Development progresses in vertical slices — starting with an end-to-end workin
 
 ## Stage 4: Perimeter Security & Production Deployment
 
-- **Task 4.1 (Better Auth + Whitelist Hook):** Generate Better Auth Prisma tables via `@better-auth/cli`, configure Discord, Steam, and Email authentication enforced by `ALLOWED_USERS_WHITELIST`, and protect routes via `src/proxy.ts` (Next.js 16 fast cookie redirect guard, paired with strict server-side session and `ALLOWED_USERS_WHITELIST` enforcement in Server Components and Server Actions).
-- **Task 4.2 (Docker Packaging, Subdomain Deployment & CI/CD):** Create the multi-stage `Dockerfile` (`standalone`), deploy containers to the CSCL server with SSL, configure the 1-minute system `crontab`, and set up GitHub Actions (`.github/workflows/deploy.yml`).
+- **Task 4.1 (Better Auth + Whitelist Hook):** Generate Better Auth Prisma tables via `@better-auth/cli`, configure Discord, Steam, and Email authentication enforced by `ALLOWED_USERS_WHITELIST`, and protect routes via `src/proxy.ts` (Next.js 16 fast cookie redirect guard, paired with strict server-side session and `ALLOWED_USERS_WHITELIST` enforcement across all Server Components and Server Actions, including Cloudflare R2 Presigned `putUrl` generation).
+- **Task 4.2 (Docker Packaging, Subdomain Deployment & CI/CD):** Create the multi-stage `Dockerfile` (`standalone`), add the `GET /api/health` endpoint and Docker container healthcheck for the Next.js app, deploy containers to the CSCL server with SSL, configure 1-minute system `crontab` triggers alongside automated daily `pg_dump` backups to Cloudflare R2, and set up GitHub Actions (`.github/workflows/deploy.yml`) gated behind the `.github/workflows/ci.yml` Quality Gate.
 
 ## Stage 5: Database-Driven Few-Shot AI Assistant
 
 - **Task 5.1 (AI Service with DB Exemplar Lookup):** Extend schema with `aiPrompt`, build `src/services/ai/` to query the 3 most recent `isExemplar: true` posts for the selected category (`ANNOUNCEMENT`, `STANDINGS`, `CS2_NEWS`, `SPONSOR`) from PostgreSQL and inject them as few-shot style examples; for `SPONSOR` posts, exemplar lookup additionally filters by `channelKey` so tone and copy from one sponsor do not bleed into another.
-- **Task 5.2 (Multi-Format Editor Generation):** Add the AI prompt modal to `/
+- **Task 5.2 (Multi-Format Editor Generation):** Add the AI prompt modal to `/posts/new` to automatically populate the master Markdown post alongside concise overrides for X (up to 280 chars) and FACEIT Feed (up to 340 chars and max 3 lines).
+
+## Stage 6: Sponsor Analytics & Unified Comment Inbox
+
+- **Task 6.1 (Main CSCL Site Click Tracker Integration):** Extend schema with `metrics`, configure automatic UTM/short-link tagging on `PostTarget` publication and periodic polling of the main CSCL website internal API.
+- **Task 6.2 (Zero-Cost Social Metrics Collector & `/analytics` Page):** Implement automated collection of views and reactions and build the `/analytics` report screen (enabling filtering across all sponsors via `category = SPONSOR` and per individual sponsor via `PostTarget.channelKey` without a separate `Sponsor` table per YAGNI).
+- **Task 6.3 (Dashboard Unified Comment Inbox):** Add `PostComment` model and connect webhooks/polling from Telegram discussion groups, Discord threads, and CSCL website comments with inline reply actions on the `/` dashboard.
