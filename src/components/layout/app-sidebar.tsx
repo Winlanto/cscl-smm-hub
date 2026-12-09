@@ -5,7 +5,10 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-const NAV_ITEMS = [{ href: "/", label: "Dashboard" }] as const;
+const NAV_ITEMS = [
+  { href: "/", label: "Dashboard" },
+  { href: "/posts", label: "Posts" },
+] as const;
 
 function BrandLink({ onNavigate }: { onNavigate?: () => void }) {
   return (
@@ -35,7 +38,9 @@ function Nav({ onNavigate }: { onNavigate?: () => void }) {
       className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4 pb-4"
     >
       {NAV_ITEMS.map((item) => {
-        const isActive = pathname === item.href;
+        const isActive =
+          pathname === item.href ||
+          (item.href !== "/" && pathname.startsWith(`${item.href}/`));
         return (
           <Link
             key={item.href}
