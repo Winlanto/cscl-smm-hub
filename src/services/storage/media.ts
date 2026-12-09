@@ -4,8 +4,8 @@ export const IMAGE_EXT = {
   "image/jpeg": "jpg",
 } as const;
 
+// Define the allowed image mime types.
 export type AllowedImageMime = keyof typeof IMAGE_EXT;
-
 
 //check if the given mime type is an allowed image mime type
 export function isAllowedImageMime(mime: string): mime is AllowedImageMime {
@@ -48,4 +48,3 @@ export function detectImageMimeFromBytes(
   }
   return null;
 }
-

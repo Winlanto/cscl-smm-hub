@@ -19,7 +19,7 @@ enum PostCategory {
   ANNOUNCEMENTS
   STANDINGS
   CS2_NEWS
-  SPONSORED
+  SPONSOR
 }
 
 enum PostStatus {

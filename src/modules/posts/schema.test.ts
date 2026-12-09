@@ -45,7 +45,7 @@ describe("createPostSchema", () => {
   it("accepts a valid post with trimmed title, content, and 0 or 1 R2 image", () => {
     const parsed = schema.safeParse({
       title: "  Season 7 Open  ",
-      category: "ANNOUNCEMENT",
+      category: "ANNOUNCEMENTS",
       content: "  Registration is open  ",
       mediaUrls: [VALID_PNG],
     });
@@ -61,7 +61,7 @@ describe("createPostSchema", () => {
     expect(
       schema.safeParse({
         title: "   ",
-        category: "ANNOUNCEMENT",
+        category: "ANNOUNCEMENTS",
         content: "Valid text",
         mediaUrls: [],
       }).success,

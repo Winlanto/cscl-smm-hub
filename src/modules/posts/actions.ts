@@ -1,0 +1,110 @@
+"use server";
+
+import { z } from "zod";
+import { MAX_IMAGE_SIZE_BYTES } from "@/services/storage/media";
+import { uploadImageToR2 } from "@/services/storage/r2";
+
+import { revalidatePath } from "next/cache";
+import { env } from "@/config/env";
+import type { Post } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { createPostSchema, type CreatePostInput } from "./schema";
+
+// Define the type for the result of an action
+export type ActionResult<T> = {
+  success: boolean;
+  data?: T;
+  error?: string;
+};
+
+// Define the type for the presigned upload URL response
+export type presignedUploadData = {
+  putUrl: string;
+  publicUrl: string;
+};
+
+// Define the schema for the upload request
+const uploadRequestSchema = z.object({
+  contentType: z.enum(["image/png", "image/jpeg"]),
+  contentLength: z.number().min(1).max(MAX_IMAGE_SIZE_BYTES),
+});
+
+// Action to get a presigned upload URL for an image
+export async function getPresignedUploadUrl(input: {
+  contentType: string;
+  contentLength: number;
+}): Promise<ActionResult<presignedUploadData>> {
+  const parsed = uploadRequestSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: "Invalid image format or size (PNG/JPG up to 5 MB only).",
+    };
+  }
+
+  try {
+    const { putUrl, publicUrl } = await uploadImageToR2(
+      parsed.data.contentType,
+      parsed.data.contentLength,
+    );
+    return {
+      success: true,
+      data: { putUrl, publicUrl },
+    };
+  } catch (error) {
+    console.error("Failed to generate R2 presigned URL:", error);
+    return {
+      success: false,
+      error: "Failed to upload image. Please try again later.",
+    };
+  }
+}
+
+// Action to create a new post
+export async function createPost(
+  input: CreatePostInput,
+): Promise<ActionResult<{ id: string }>> {
+  // Implementation for creating a post
+  const parsed = createPostSchema(env.R2_PUBLIC_URL).safeParse(input);
+  if (!parsed.success) {
+    const message = parsed.error.issues[0]?.message ?? "Invalid post data.";
+    return { success: false, error: message };
+  }
+
+  try {
+    const post = await db.post.create({
+      data: {
+        title: parsed.data.title,
+        category: parsed.data.category,
+        content: parsed.data.content,
+        mediaUrls: parsed.data.mediaUrls,
+      },
+      select: { id: true },
+    });
+
+    revalidatePath("/posts");
+    return { success: true, data: post };
+  } catch (error) {
+    console.error("Failed to create post:", error);
+    return {
+      success: false,
+      error: "Failed to create post. Please try again later.",
+    };
+  }
+}
+
+// Action to fetch all posts
+export async function getPosts(): Promise<ActionResult<Post[]>> {
+  try {
+    const posts = await db.post.findMany({
+      orderBy: { createdAt: "desc" },
+    });
+    return { success: true, data: posts };
+  } catch (error) {
+    console.error("Failed to fetch posts:", error);
+    return {
+      success: false,
+      error: "Failed to load posts.",
+    };
+  }
+}
