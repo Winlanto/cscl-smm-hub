@@ -1,7 +1,18 @@
-import { S3Client, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
+import {
+  S3Client,
+  ListObjectsV2Command,
+  PutObjectCommand,
+} from "@aws-sdk/client-s3";
 import { env } from "@/config/env";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import {
+  AllowedImageMime,
+  IMAGE_EXT,
+  isValidImageSize,
+  isAllowedImageMime,
+} from "./media";
 
+// Initialize the S3 client for Cloudflare R2
 export const r2Client = new S3Client({
   region: "auto",
   endpoint: `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
@@ -13,15 +24,19 @@ export const r2Client = new S3Client({
   responseChecksumValidation: "WHEN_REQUIRED",
 });
 
-const IMAGE_EXT = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/webp": "webp",
-} as const;
-
-export type AllowedImageMime = keyof typeof IMAGE_EXT;
-
-export async function uploadImageToR2(contentType: AllowedImageMime) {
+/// Generate a presigned PUT URL with signed Content-Type and Content-Length headers
+export async function uploadImageToR2(
+  contentType: AllowedImageMime,
+  contentLength: number,
+) {
+  if (!isAllowedImageMime(contentType)) {
+    throw new Error(
+      `Unsupported image mime type(only PNG and JPG are allowed): ${contentType}`,
+    );
+  }
+  if (!isValidImageSize(contentLength)) {
+    throw new Error(`Image size must be between 1 and 5 MB: ${contentLength}`);
+  }
   const key = `images/${crypto.randomUUID()}.${IMAGE_EXT[contentType]}`;
   const putUrl = await getSignedUrl(
     r2Client,
@@ -29,16 +44,22 @@ export async function uploadImageToR2(contentType: AllowedImageMime) {
       Bucket: env.R2_BUCKET_NAME,
       Key: key,
       ContentType: contentType,
+      ContentLength: contentLength,
     }),
-    { expiresIn: 3600 },
+    {
+      expiresIn: 3600,
+      signableHeaders: new Set(["content-type", "content-length"]),
+    },
   );
-  return{
+  const baseUrl = env.R2_PUBLIC_URL.replace(/\/+$/, "");
+  return {
     putUrl,
-    publicUrl: `${env.R2_PUBLIC_URL}/${key}`,
+    publicUrl: `${baseUrl}/${key}`,
     key,
-  }
+  };
 }
 
+// Check if the R2 connection is valid by listing objects in the bucket
 export async function checkR2Connection(): Promise<boolean> {
   try {
     const command = new ListObjectsV2Command({
