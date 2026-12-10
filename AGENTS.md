@@ -10,44 +10,44 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- BEGIN:user-agent-rules -->
 
-## Project Rules (`cscl-smm-hub` v2.4)
+# CSCL SMM Hub — AI Engineering Rules
 
-Single Source of Truth: read `docs/ARCHITECTURE.md` before planning non-trivial changes. Do not invent features outside the current stage (YAGNI).
+Single Source of Truth: `docs/ARCHITECTURE.md` (v2.7). Read relevant sections before modifying code; never invent technologies outside the approved Zero-Bloat stack.
 
-### 1. Stack & Anti-Legacy Rules
+## 1. Approved Stack (2026)
+- **Framework:** Next.js 16 (App Router, React 19, Server Components & Server Actions). React Compiler and Cache Components are **OFF**.
+- **Language:** TypeScript 5+ (`strict: true`, `noUncheckedIndexedAccess: true`, `noImplicitOverride: true`).
+- **Database & ORM:** MariaDB 11 / MySQL + Prisma 7 (`provider = "prisma-client"` -> `src/generated/prisma`, `datasource db { provider = "mysql" }`, `@prisma/adapter-mariadb` + `mariadb`, config in `prisma.config.ts`).
+- **Storage:** Cloudflare R2 via `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` (direct client `PUT`, signed `content-type` + `content-length`).
+- **Validation & Forms:** Zod v4 (`import { z } from "zod"`) + `react-hook-form` (`useWatch`; 1:1 horizontal platform tabs without `useFieldArray` or "+" duplicate platform cards).
+- **Styling:** Tailwind CSS v4 (`src/app/cscl.css` untouched + semantic `@theme inline` tokens in `src/app/globals.css`, dark-only CSCL palette, `Inter` + `Geist Mono`).
+- **Auth & Runtime (Stage 3):** CSCL `nginx` Identity-Aware Proxy (`X-Auth-*` headers + `X-Auth-Scopes` RBAC via `src/lib/auth.ts`, no Better Auth / `/login` / cookies) + `server.mjs` Unix Domain Socket (`APP_SOCKET`, `0660`).
+- **Testing:** Vitest 5 (`vitest.config.mts`, Node 24).
 
-- **Stack:** Next.js 16 (App Router, React Compiler & Cache Components OFF), TypeScript 5+ (`strict`, `noUncheckedIndexedAccess`), PostgreSQL 17 + Prisma 7 (`@prisma/adapter-pg`), Cloudflare R2 (`@aws-sdk/client-s3`), Zod v4, `react-hook-form`, Tailwind CSS v4, Better Auth, Vitest.
-- **Next.js 16:** Always `await params` and `await searchParams`. Never create `middleware.ts` (use `src/proxy.ts`).
-- **Prisma 7:** Import client/types strictly via `src/lib/db.ts` or `src/generated/prisma` (never raw `@prisma/client`). Use `.take()`/`.skip()` (not Prisma 8 `.limit()`/`.offset()`). Only query models/fields currently present in `prisma/schema.prisma`.
-- **Zod v4:** Validate all external inputs, env vars, and API payloads with Zod v4. Use top-level validators like `z.url()` (not `z.string().url()`) and `error.issues` (not `error.errors`).
-- **Forbidden:** Never install packages or change approved contracts without explicit approval. Never add Redis, BullMQ, Express, Axios, Pino, Winston, or MIT license headers (repo is Source-Available / `UNLICENSED`).
+## 2. Strict Anti-Legacy & Code Invariants
+- **Zero `any` & Zero Unsafe Casts:** Never use `any`, `as unknown as`, or non-null assertions `!` to silence `noUncheckedIndexedAccess`. Check bounds explicitly (`arr[0]?.prop ?? fallback`).
+- **Next.js 16 Async Dynamic APIs:** `params`, `searchParams`, and `headers()` are `Promise`s and MUST be `await`ed. Do not create legacy Pages Router files or `middleware.ts`.
+- **Prisma 7 & MariaDB Rules:**
+  - Never use `prisma-client-js` or put `url = env("DATABASE_URL")` inside `prisma/schema.prisma`.
+  - Do NOT read or scan generated files inside `src/generated/prisma/**` unless checking a specific enum/type import (`import type { ... } from "@/generated/prisma/enums"`).
+  - In MariaDB/MySQL, `Post.mediaUrls` is `Json` (validated as `string[]` via Zod v4) and `PostTarget.content` uses `@db.Text`. Preserve the 1:1 invariant `@@unique([postId, platform])`.
+- **Zod v4 Idioms:** Use Zod v4 APIs (`z.url()`, `.issues` on `ZodError`). Keep shared schemas isomorphic (e.g., `createPostSchema(r2PublicUrl)` accepting `r2PublicUrl` as a parameter).
+- **Server/Client Boundary:** Never import `src/lib/db.ts`, `src/config/env.ts`, `src/lib/auth.ts`, or `src/services/storage/r2.ts` into `"use client"` files.
+- **Server Actions Contract:** Every Server Action MUST return `{ success: true; data: T } | { success: false; error: string }` and never leak raw Prisma/stack errors to the UI.
+- **Network Timeouts & Media Rendering:** Every external `fetch` MUST pass `signal: AbortSignal.timeout(10000)`. Render Cloudflare R2 / blob previews via standard `<img>` (not `next/image`).
+- **Styling Discipline:** Use semantic tokens (`bg-background`, `bg-surface`, `border-border`, `text-foreground`, `text-muted`, `bg-primary`, `bg-success`, `bg-warning`, `bg-danger`) — never hardcode raw HEX colors or modify `src/app/cscl.css`.
 
-### 2. Directory Boundaries (Agent vs Manual Core)
+## 3. Directory Ownership & Operational Boundaries
+- **Agent-Delegated Zone:** `src/components/**`, route UI under `src/app/(dashboard)/**`, form/tab wiring, and routine Zod DTOs following approved contracts.
+- **Manual Critical Core (DO NOT edit unless explicitly instructed in the prompt):** `prisma/**`, `src/lib/**`, `server.mjs`, `src/services/**`, `src/modules/scheduler/**`, `.github/workflows/**`, and `.env*`.
+- **Zero Unauthorized Packages:** Never run `npm install` or add dependencies unless explicitly requested by the user.
+- **Secrets Hygiene:** Never read, print, or commit `.env` values. Only `.env.example` may be tracked with sanitized placeholders.
 
-- **Agent-safe (Routine):** `src/components/**`, UI pages/forms, routine CRUD & Zod schemas in `src/modules/posts/**`, unit tests when requested.
-- **Manual-only (Critical Core — DO NOT modify unless explicitly instructed):** `prisma/**`, `src/lib/**`, `src/proxy.ts`, `src/config/env.ts`, `src/services/**`, `src/modules/scheduler/**`.
-
-### 3. Engineering & Security Invariants
-
-- **Zero `any` Policy:** Never use `any`, `@ts-ignore`, `@ts-expect-error`, or `as unknown as`.
-- **Zero Secrets:** Never hardcode tokens, webhooks, channel IDs, or emails; never read or print `.env`. Read env vars strictly via `src/config/env.ts`.
-- **Server/Client Boundary:** Never import server modules, Prisma, or `src/config/env.ts` inside `"use client"` files.
-- **Server Actions & Auth:** Validate all inputs with Zod v4, enforce server-side session and `ALLOWED_USERS_WHITELIST` checks (Stage 4+, once `src/lib/auth.ts` is active), and return typed `{ success: true; data } | { success: false; error }` without leaking raw DB errors.
-- **Reliability & Time:** Store/process all DB dates in UTC. External API calls must use `AbortSignal.timeout(10000)` and `Promise.allSettled()`.
-- **Media:** 0–1 image per post (`image/png` or `image/jpeg`, 1 B–5 MB, no WebP/SVG). Upload via client Presigned URLs (never proxy `Buffer` through Next.js); render R2 CDN previews with plain `<img>` (no `next/image`).
-
-### 4. Platform Limits (Zod & UI Validators)
-
-- `DISCORD: 2000` | `SITE: 2000` | `TELEGRAM: 4096 (1024 with media)` | `TWITTER: 280` | `FACEIT: 340 chars & max 3 lines`
-
-### 5. UI & Styling (CSCL Brand)
-
-- Never edit `src/app/cscl.css`. Use semantic Tailwind v4 tokens from `src/app/globals.css` (`bg-background`, `bg-surface`, `border-border`, `text-foreground`, `text-muted`, `text-primary`, `text-success`, `text-warning`, `text-danger`); no hardcoded HEX colors.
-- Strict dark-only theme (no light mode or `dark:` prefixes). Fonts: `Inter` (weights 400–700, `tabular-nums` for counters/tables) and `Geist Mono` (`font-mono` for IDs/JSONB logs).
-- Dashboard shell lives in `src/app/(dashboard)/layout.tsx` (footerless sidebar + `<main>` with `max-w-6xl`). Keep `src/app/layout.tsx` minimal (no sidebar, no `<main>`).
-
-### 6. Verification Before Finishing
-
-- Run `npm run typecheck`, `npm run lint`, and `npm test` (once Vitest is configured). Report any failing check honestly; never silence errors with type casts.
-
+## 4. Mandatory Verification Commands
+Before declaring any implementation task complete, run and pass:
+```bash
+npm run typecheck
+npm run lint
+npm test
+```
 <!-- END:user-agent-rules -->
