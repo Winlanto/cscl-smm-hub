@@ -1,14 +1,14 @@
 "use server";
 
-import { z } from "zod";
-import { MAX_IMAGE_SIZE_BYTES } from "@/services/storage/media";
-import { uploadImageToR2 } from "@/services/storage/r2";
-
-import { revalidatePath } from "next/cache";
 import { env } from "@/config/env";
-import type { Post, PostTarget } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { z } from "zod";
+import { uploadImageToR2 } from "@/services/storage/r2";
+import { revalidatePath } from "next/cache";
+
+import { MAX_IMAGE_SIZE_BYTES } from "@/services/storage/media";
 import { createPostSchema, type CreatePostInput } from "./schema";
+import type { Post, PostTarget } from "@/generated/prisma/client";
 
 // Define the type for the result of an action
 export type ActionResult<T> = {
@@ -23,7 +23,19 @@ export type presignedUploadData = {
   publicUrl: string;
 };
 
-export type PostWithTargets = Post & { targets: PostTarget[] };
+// for MariaDB, we need to define a type that includes the mediaUrls as an array of strings and the targets as an array of PostTarget objects. This is because MariaDB does not support JSON columns in the same way that PostgreSQL does, so we need to store the mediaUrls and targets in separate columns.
+export type PostWithTargets = Omit<Post, "mediaUrls"> & {
+  mediaUrls: string[];
+  targets: PostTarget[];
+};
+
+// Helper function to parse mediaUrls from the database and filter out any non-string values
+function parseMediaUrls(value: Post["mediaUrls"]): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter((item): item is string => typeof item === "string");
+}
 
 // Define the schema for the upload request
 const uploadRequestSchema = z.object({
@@ -107,7 +119,12 @@ export async function getPosts(): Promise<ActionResult<PostWithTargets[]>> {
       include: { targets: true },
       orderBy: { createdAt: "desc" },
     });
-    return { success: true, data: posts };
+    const normalizedPosts: PostWithTargets[] = posts.map((post) => ({
+      ...post,
+      mediaUrls: parseMediaUrls(post.mediaUrls),
+    }));
+
+    return { success: true, data: normalizedPosts };
   } catch (error) {
     console.error("Failed to fetch posts:", error);
     return {

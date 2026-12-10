@@ -4,7 +4,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
 }
 
 enum Platform {
@@ -39,7 +39,7 @@ model Post {
   id        String       @id @default(cuid())
   title     String?
   category  PostCategory @default(ANNOUNCEMENTS)
-  mediaUrls String[]
+  mediaUrls Json
   status    PostStatus   @default(DRAFT)
 
   targets PostTarget[]
@@ -54,7 +54,7 @@ model PostTarget {
   post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   platform Platform
-  content  String
+  content  String   @db.Text
 
   status      TargetStatus @default(PENDING)
   externalId  String?

@@ -1,4 +1,6 @@
 name: CI Quality Gate
+# This workflow runs on every push and pull request to the main branch.
+# It performs linting, testing, building, and typechecking to ensure code quality and correctness.
 
 on:
   push:
@@ -17,7 +19,7 @@ jobs:
 
     env:
       NEXT_PUBLIC_APP_URL: http://localhost:3000
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cscl_smm_hub_ci
+      DATABASE_URL: mysql://cscl:cscl_password@localhost:3306/cscl_smm_hub_ci
       R2_ACCOUNT_ID: ci-placeholder-account
       R2_ACCESS_KEY_ID: ci-placeholder-key
       R2_SECRET_ACCESS_KEY: ci-placeholder-secret

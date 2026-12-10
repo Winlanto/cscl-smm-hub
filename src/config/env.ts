@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+// This file defines the environment variable schema using Zod and validates the environment variables at runtime. It ensures that all required environment variables are present and correctly formatted, throwing an error if any validation fails.
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "production", "test"])
@@ -7,9 +8,10 @@ const envSchema = z.object({
   NEXT_PUBLIC_APP_URL: z.url("NEXT_PUBLIC_APP_URL must be a valid URL"),
   DATABASE_URL: z
     .string()
+    .trim()
     .regex(
-      /^postgres(ql)?:\/\//,
-      "DATABASE_URL must start with postgresql:// or postgres://",
+      /^(mysql|mariadb):\/\//,
+      "DATABASE_URL must start with mysql:// or mariadb://",
     ),
   R2_ACCOUNT_ID: z.string().min(1, "R2_ACCOUNT_ID is required"),
   R2_ACCESS_KEY_ID: z.string().min(1, "R2_ACCESS_KEY_ID is required"),
@@ -18,10 +20,13 @@ const envSchema = z.object({
   R2_PUBLIC_URL: z.url("R2_PUBLIC_URL must be a valid HTTPS URL"),
 });
 
+// Infer the TypeScript type from the Zod schema for better type safety throughout the application.
 export type EnvConfig = z.infer<typeof envSchema>;
 
+// Validate the environment variables against the schema and throw an error if validation fails.
 const parsedEnv = envSchema.safeParse(process.env);
 
+// If the validation fails, log the issues and throw an error to prevent the application from running with invalid configuration.
 if (!parsedEnv.success) {
   console.error("Invalid environment variables:", parsedEnv.error.issues);
   throw new Error("Invalid environment configuration. Check your .env file.");

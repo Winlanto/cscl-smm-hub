@@ -1,15 +1,23 @@
-import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { env } from "@/config/env";
 import { PrismaClient } from "@/generated/prisma/client";
 
 const createPrismaClient = () => {
-  const adapter = new PrismaPg({
-    connectionString: env.DATABASE_URL,
+  const dbUrl = new URL(env.DATABASE_URL);
+
+  const adapter = new PrismaMariaDb({
+    host: dbUrl.hostname,
+    port: dbUrl.port ? Number(dbUrl.port) : 3306,
+    user: decodeURIComponent(dbUrl.username),
+    password: decodeURIComponent(dbUrl.password),
+    database: dbUrl.pathname.replace(/^\//, ""),
+    connectionLimit: 5,
   });
 
   return new PrismaClient({
     adapter,
-    log: env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
+    log:
+      env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
   });
 };
 
