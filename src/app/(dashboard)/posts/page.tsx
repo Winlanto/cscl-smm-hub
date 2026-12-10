@@ -96,7 +96,7 @@ export default async function PostsPage() {
                     {createdAtFormatter.format(post.createdAt)}
                   </time>
                   <p className="mt-3 whitespace-pre-wrap text-sm text-muted line-clamp-3">
-                    {post.content}
+                    {post.targets[0]?.content ?? "—"}
                   </p>
                 </div>
               </li>

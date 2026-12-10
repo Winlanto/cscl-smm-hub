@@ -6,7 +6,7 @@ import { uploadImageToR2 } from "@/services/storage/r2";
 
 import { revalidatePath } from "next/cache";
 import { env } from "@/config/env";
-import type { Post } from "@/generated/prisma/client";
+import type { Post, PostTarget } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { createPostSchema, type CreatePostInput } from "./schema";
 
@@ -22,6 +22,8 @@ export type presignedUploadData = {
   putUrl: string;
   publicUrl: string;
 };
+
+export type PostWithTargets = Post & { targets: PostTarget[] };
 
 // Define the schema for the upload request
 const uploadRequestSchema = z.object({
@@ -76,8 +78,13 @@ export async function createPost(
       data: {
         title: parsed.data.title,
         category: parsed.data.category,
-        content: parsed.data.content,
         mediaUrls: parsed.data.mediaUrls,
+        targets: {
+          create: {
+            platform: "DISCORD",
+            content: parsed.data.content,
+          },
+        },
       },
       select: { id: true },
     });
@@ -94,9 +101,10 @@ export async function createPost(
 }
 
 // Action to fetch all posts
-export async function getPosts(): Promise<ActionResult<Post[]>> {
+export async function getPosts(): Promise<ActionResult<PostWithTargets[]>> {
   try {
     const posts = await db.post.findMany({
+      include: { targets: true },
       orderBy: { createdAt: "desc" },
     });
     return { success: true, data: posts };

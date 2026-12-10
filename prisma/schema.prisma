@@ -39,7 +39,6 @@ model Post {
   id        String       @id @default(cuid())
   title     String?
   category  PostCategory @default(ANNOUNCEMENTS)
-  content   String
   mediaUrls String[]
   status    PostStatus   @default(DRAFT)
 
@@ -54,9 +53,8 @@ model PostTarget {
   postId String
   post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
 
-  platform   Platform
-  channelKey String   @default("default")
-  customText String?
+  platform Platform
+  content  String
 
   status      TargetStatus @default(PENDING)
   externalId  String?
@@ -65,6 +63,6 @@ model PostTarget {
   publishedAt DateTime?
   updatedAt   DateTime  @updatedAt
 
-  @@unique([postId, platform, channelKey])
+  @@unique([postId, platform])
   @@unique([platform, externalId])
 }
