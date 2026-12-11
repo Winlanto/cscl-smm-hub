@@ -58,6 +58,7 @@ export const PLATFORM_REGISTRY = {
 
 export const ACTIVE_PLATFORMS = [
   "DISCORD",
+  "TELEGRAM",
 ] as const satisfies readonly Platform[];
 
 export type ActivePlatform = (typeof ACTIVE_PLATFORMS)[number];
@@ -185,6 +186,52 @@ export interface PlatformLimitEvaluation {
   readonly isValid: boolean;
 }
 
+// Helper regex rules and function to measure the character count for Telegram, accounting for inline formatting that may not contribute to visible character count
+const TELEGRAM_MARKDOWN_RULES = [
+  //multi line code block: ```lang\ncode\n``` -> code
+  {
+    pattern: /```(?:[a-zA-Z0-9_-]*[ \t]*\r?\n)?([\s\S]*?)\r?\n?```/g,
+    replacement: "$1",
+  },
+  // single line code: `code` -> code
+  { pattern: /`([^`\n]+)`/g, replacement: "$1" },
+  // link: [text](https://...) -> text
+  { pattern: /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, replacement: "$1" },
+  // bold and strikethrough: **text**, ~~text~~ -> text
+  { pattern: /\*\*([^\n*]+(?:\*[^\n*]+)*)\*\*/g, replacement: "$1" },
+  { pattern: /~~([^\n~]+(?:~[^\n~]+)*)~~/g, replacement: "$1" },
+  // Italic by word boundaries (doesn't break snake_case and URLs): *text*, _text_
+  {
+    pattern: /(^|[\s(])\*([^*\s\n](?:[^*\n]*[^*\s\n])?)\*(?=[\s).,!?:;]|$)/g,
+    replacement: "$1$2",
+  },
+  {
+    pattern: /(^|[\s(])_([^_\s\n](?:[^_\n]*[^_\s\n])?)_(?=[\s).,!?:;]|$)/g,
+    replacement: "$1$2",
+  },
+  // Quote at the beginning of a line: > text -> text
+  { pattern: /^>[ \t]?/gm, replacement: "" },
+] as const;
+
+// Function to measure the character count for a specific platform, applying platform-specific rules for counting characters based on formatting and content
+function measurePlatformCharCount(
+  platform: Platform,
+  formattedText: string,
+): number {
+  switch (platform) {
+    case "TELEGRAM":
+      return TELEGRAM_MARKDOWN_RULES.reduce(
+        (acc, rule) => acc.replace(rule.pattern, rule.replacement),
+        formattedText,
+      ).length;
+    case "DISCORD":
+    case "TWITTER":
+    case "FACEIT":
+    case "SITE":
+      return formattedText.length;
+  }
+}
+
 // Function to evaluate the character and line limits for a specific platform based on the provided text, title, and media presence
 export function evaluatePlatformLimits(params: {
   platform: Platform;
@@ -195,7 +242,7 @@ export function evaluatePlatformLimits(params: {
   const { platform, text, title, hasMedia = false } = params;
   const config = PLATFORM_REGISTRY[platform];
   const formattedText = formatPlatformText(platform, text, title);
-  const charCount = formattedText.length;
+  const charCount = measurePlatformCharCount(platform, formattedText);
   const maxChars = getPlatformMaxChars(platform, hasMedia);
   const lineCount =
     formattedText.length === 0 ? 0 : formattedText.split(/\r?\n/).length;
