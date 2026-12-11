@@ -18,6 +18,13 @@ const envSchema = z.object({
   R2_SECRET_ACCESS_KEY: z.string().min(1, "R2_SECRET_ACCESS_KEY is required"),
   R2_BUCKET_NAME: z.string().min(1, "R2_BUCKET_NAME is required"),
   R2_PUBLIC_URL: z.url("R2_PUBLIC_URL must be a valid HTTPS URL"),
+  DISCORD_WEBHOOK_URL: z
+    .string()
+    .trim()
+    .regex(
+      /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/[^/\s]+\/[^/\s]+$/,
+      "DISCORD_WEBHOOK_URL must be a valid Discord webhook URL",
+    ),
 });
 
 // Infer the TypeScript type from the Zod schema for better type safety throughout the application.

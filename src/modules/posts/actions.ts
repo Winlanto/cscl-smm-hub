@@ -8,14 +8,20 @@ import { revalidatePath } from "next/cache";
 
 import { MAX_IMAGE_SIZE_BYTES } from "@/services/storage/media";
 import { createPostSchema, type CreatePostInput } from "./schema";
-import type { Post, PostTarget } from "@/generated/prisma/client";
+import type {
+  Post,
+  PostStatus,
+  PostTarget,
+  Prisma,
+} from "@/generated/prisma/client";
+import type { PublishResult } from "@/services/social/types";
+
+import { getSocialAdapter } from "@/services/social";
 
 // Define the type for the result of an action
-export type ActionResult<T> = {
-  success: boolean;
-  data?: T;
-  error?: string;
-};
+export type ActionResult<T> =
+  | { success: true; data: T }
+  | { success: false; error: string };
 
 // Define the type for the presigned upload URL response
 export type presignedUploadData = {
@@ -29,12 +35,28 @@ export type PostWithTargets = Omit<Post, "mediaUrls"> & {
   targets: PostTarget[];
 };
 
-// Helper function to parse mediaUrls from the database and filter out any non-string values
-function parseMediaUrls(value: Post["mediaUrls"]): string[] {
-  if (!Array.isArray(value)) {
-    return [];
+const storedMediaUrlsSchema = z.array(z.string());
+
+// Helper function to convert a value to a Prisma InputJsonValue, handling strings, numbers, booleans, arrays, and objects. This is used to ensure that the data being sent to the database is in the correct format for JSON columns.
+function toJsonValue(value: unknown): Prisma.InputJsonValue | null {
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return value;
   }
-  return value.filter((item): item is string => typeof item === "string");
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => toJsonValue(item));
+  }
+  if (typeof value === "object" && value !== null) {
+    const record: Record<string, Prisma.InputJsonValue | null> = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (item !== undefined) record[key] = toJsonValue(item);
+    }
+    return record;
+  }
+  return null;
 }
 
 // Define the schema for the upload request
@@ -78,31 +100,113 @@ export async function getPresignedUploadUrl(input: {
 export async function createPost(
   input: CreatePostInput,
 ): Promise<ActionResult<{ id: string }>> {
-  // Implementation for creating a post
   const parsed = createPostSchema(env.R2_PUBLIC_URL).safeParse(input);
   if (!parsed.success) {
     const message = parsed.error.issues[0]?.message ?? "Invalid post data.";
     return { success: false, error: message };
   }
-
   try {
+    // Create the post in the database with the provided data, including title, category, media URLs, and targets. The status is set to "DRAFT" initially, and each target is created with a status of "PENDING".
     const post = await db.post.create({
       data: {
         title: parsed.data.title,
         category: parsed.data.category,
         mediaUrls: parsed.data.mediaUrls,
+        status: "DRAFT",
         targets: {
-          create: {
-            platform: "DISCORD",
-            content: parsed.data.content,
-          },
+          create: parsed.data.targets.map((target) => ({
+            platform: target.platform,
+            content: target.content,
+            status: "PENDING",
+          })),
         },
       },
-      select: { id: true },
+      include: { targets: true },
+    });
+    // If the intent is "draft", we simply return the post ID and revalidate the posts path.
+    if (parsed.data.intent === "draft") {
+      revalidatePath("/posts");
+      return { success: true, data: { id: post.id } };
+    }
+
+    // If the intent is "publish", we attempt to publish the post to each target platform using the appropriate social adapter.
+    const deliveryResults = await Promise.allSettled(
+      post.targets.map(async (target) => {
+        const adapter = getSocialAdapter(target.platform);
+        return adapter
+          ? adapter.publish({
+              title: post.title ?? undefined,
+              text: target.content,
+              mediaUrls: parsed.data.mediaUrls,
+              channelKey: "default",
+            })
+          : {
+              success: false,
+              errorMessage: `Platform ${target.platform} is not active.`,
+            };
+      }),
+    );
+
+    const outcomes = post.targets.map((target, index) => {
+      const settled = deliveryResults[index];
+      const result: PublishResult =
+        settled?.status === "fulfilled"
+          ? settled.value
+          : { success: false, errorMessage: "Unexpected publish error." };
+      return { target, result };
     });
 
+    const publishedCount = outcomes.filter((o) => o.result.success).length;
+
+    const finalStatus: PostStatus =
+      publishedCount === post.targets.length
+        ? "PUBLISHED"
+        : publishedCount > 0
+          ? "PARTIAL"
+          : "FAILED";
+
+    const writes = await Promise.allSettled([
+      ...outcomes.map(({ target, result }) => {
+        const apiResponse = toJsonValue(
+          result.rawResponse ??
+            (result.errorMessage ? { error: result.errorMessage } : null),
+        );
+        return db.postTarget.update({
+          where: { id: target.id },
+          data: {
+            status: result.success ? "PUBLISHED" : "FAILED",
+            externalId: result.success ? (result.externalId ?? null) : null,
+            publishedAt: result.success ? new Date() : null,
+            ...(apiResponse !== null ? { apiResponse } : {}),
+          },
+        });
+      }),
+      db.post.update({ where: { id: post.id }, data: { status: finalStatus } }),
+    ]);
+
+    const failedWrites = writes.filter((w) => w.status === "rejected");
     revalidatePath("/posts");
-    return { success: true, data: post };
+
+    if (failedWrites.length > 0) {
+      console.error("Post persistence reconciliation required:", {
+        postId: post.id,
+        finalStatus,
+        deliveries: outcomes.map(({ target, result }) => ({
+          platform: target.platform,
+          delivered: result.success,
+          externalId: result.externalId ?? null,
+        })),
+        failedWrites,
+      });
+      return {
+        success: false,
+        error:
+          publishedCount > 0
+            ? `Delivered (${finalStatus}), but failed to save DB status (post ${post.id}). Check /posts before retrying.`
+            : "Publish failed and status could not be saved.",
+      };
+    }
+    return { success: true, data: { id: post.id } };
   } catch (error) {
     console.error("Failed to create post:", error);
     return {
@@ -119,10 +223,22 @@ export async function getPosts(): Promise<ActionResult<PostWithTargets[]>> {
       include: { targets: true },
       orderBy: { createdAt: "desc" },
     });
-    const normalizedPosts: PostWithTargets[] = posts.map((post) => ({
-      ...post,
-      mediaUrls: parseMediaUrls(post.mediaUrls),
-    }));
+    const normalizedPosts: PostWithTargets[] = [];
+    for (const post of posts) {
+      const parsedMedia = storedMediaUrlsSchema.safeParse(post.mediaUrls);
+      if (!parsedMedia.success) {
+        console.error(
+          "Invalid mediaUrls JSON in post:",
+          post.id,
+          parsedMedia.error.issues,
+        );
+        return {
+          success: false,
+          error: "Failed to load posts: invalid media data.",
+        };
+      }
+      normalizedPosts.push({ ...post, mediaUrls: parsedMedia.data });
+    }
 
     return { success: true, data: normalizedPosts };
   } catch (error) {

@@ -26,7 +26,6 @@ function getStatusBadgeClass(status: string): string {
 
 export default async function PostsPage() {
   const result = await getPosts();
-  const posts = result.success ? result.data : undefined;
 
   return (
     <section className="flex flex-col gap-6">
@@ -42,14 +41,14 @@ export default async function PostsPage() {
         </Link>
       </header>
 
-      {!result.success || !posts ? (
+      {!result.success ? (
         <div
           role="alert"
           className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger"
         >
-          {result.error ?? "Failed to load posts."}
+          {result.error}
         </div>
-      ) : posts.length === 0 ? (
+      ) : result.data.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface px-6 py-10 text-center">
           <h2 className="font-semibold text-foreground">No posts yet</h2>
           <p className="mt-2 text-sm text-muted">
@@ -58,7 +57,7 @@ export default async function PostsPage() {
         </div>
       ) : (
         <ul className="flex flex-col gap-3">
-          {posts.map((post) => {
+          {result.data.map((post) => {
             const title = post.title ?? "Untitled";
             const thumbnail = post.mediaUrls[0];
 
