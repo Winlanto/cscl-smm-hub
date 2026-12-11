@@ -25,6 +25,20 @@ const envSchema = z.object({
       /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/[^/\s]+\/[^/\s]+$/,
       "DISCORD_WEBHOOK_URL must be a valid Discord webhook URL",
     ),
+  TELEGRAM_BOT_TOKEN: z
+    .string()
+    .trim()
+    .regex(
+      /^\d+:[A-Za-z0-9_-]+$/,
+      "TELEGRAM_BOT_TOKEN must match format <bot_id>:<secret>",
+    ),
+  TELEGRAM_CHAT_ID: z
+    .string()
+    .trim()
+    .regex(
+      /^(@[A-Za-z0-9_]+|-?\d+)$/,
+      "TELEGRAM_CHAT_ID must be @channel_username or numeric chat ID (e.g. -100...)",
+    ),
 });
 
 // Infer the TypeScript type from the Zod schema for better type safety throughout the application.
