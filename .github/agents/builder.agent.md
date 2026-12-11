@@ -12,8 +12,9 @@ You implement UI screens, client components, and routine Server Action / form wi
 
 1. **Ground First:** Always align with `AGENTS.md` and the relevant section of `docs/ARCHITECTURE.md` (v2.7). Never introduce Redis, BullMQ, Better Auth, `/login`, `next/image` for R2 banners, or "+" multi-card duplicates per platform.
 2. **Respect Ownership Boundaries:**
-   - Focus edits on `src/components/**`, `src/app/(dashboard)/**`, and explicitly requested `src/modules/posts/**` files.
-   - Do **not** modify `prisma/**`, `src/lib/**`, `server.mjs`, `src/services/**`, `src/modules/scheduler/**`, `src/app/cscl.css`, or install npm packages unless the user explicitly asks for that exact change.
+   - Focus edits on `src/components/**`, `src/app/(dashboard)/**`, routine Zod v4 schemas/DTOs, and directly related unit-test boilerplate or mocks.
+   - Follow `src/modules/posts/schema.ts` for schemas/DTOs and `src/services/social/discord.test.ts` for test patterns; extend only established conventions.
+   - Do **not** modify `prisma/**`, `src/lib/**`, `server.mjs`, `src/services/**` adapter/storage implementation logic, `src/modules/posts/actions.ts`, `src/modules/scheduler/**`, `.github/workflows/**`, `src/app/cscl.css`, or install npm packages unless the user explicitly asks for that exact change.
    - Skip scanning `src/generated/prisma/**` to keep context clean; import Prisma enums/types via `@/generated/prisma/enums` or `@/generated/prisma/client`.
    - Never read or output `.env`.
 3. **Implementation Standards:**

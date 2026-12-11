@@ -50,4 +50,35 @@ npm run typecheck
 npm run lint
 npm test
 ```
+
+## 5. Builder Permissions & Test Scope
+- Builder may implement or extend standard Zod v4 schemas and DTOs when following
+  the established patterns in `src/modules/posts/schema.ts`.
+- Builder may implement or extend unit-test boilerplate and mocks when following
+  the established patterns in `src/services/social/discord.test.ts`.
+- These permissions cover schemas, DTOs, test setup, fixtures, and mocks only;
+  they do not authorize changes to protected implementation boundaries below.
+- Do not add a competing validation library, test framework, or dependency.
+
+## 6. Manual-Only Critical Boundaries
+- Do not edit `prisma/**`, `src/lib/**`, or `server.mjs` without an explicit
+  request naming that specific change.
+- Do not edit `src/services/**` adapter or storage implementation logic without
+  an explicit request naming that specific change.
+- Do not edit `src/modules/posts/actions.ts` or `src/modules/scheduler/**`
+  without an explicit request naming that specific change.
+- Also keep `.github/workflows/**` and `.env*` manual-only; never read `.env`.
+- Test-only boilerplate, fixtures, and mocks may follow the permission above,
+  but must not alter protected adapter or storage implementation logic.
+
+## 7. Documentation & Scope
+- Keep changes limited to the requested files and behavior; preserve unrelated
+  working code and existing documentation sections.
+- Treat `docs/ARCHITECTURE.md` v2.7 as the source of truth when project details
+  differ elsewhere.
+- Never add packages unless explicitly requested.
+
+## 8. Required Handoff
+- Summarize changed files and verification results when completing a task.
+- Report blockers and failed checks explicitly; do not imply an unverified pass.
 <!-- END:user-agent-rules -->
