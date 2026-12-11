@@ -25,6 +25,7 @@ jobs:
       R2_SECRET_ACCESS_KEY: ci-placeholder-secret
       R2_BUCKET_NAME: cscl-smm-media-ci
       R2_PUBLIC_URL: https://media.example.com
+      DISCORD_WEBHOOK_URL: https://discord.com/api/webhooks/123456789012345678/ci-placeholder-token
 
     steps:
       - name: Checkout repository
