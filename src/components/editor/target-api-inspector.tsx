@@ -1,5 +1,6 @@
 import { PLATFORM_REGISTRY } from "@/config/platforms";
 import type { PostWithTargets } from "@/modules/posts/actions";
+import StatusBadge from "@/components/posts/status-badge";
 
 const publishedAtFormatter = new Intl.DateTimeFormat("en", {
   year: "numeric",
@@ -38,36 +39,34 @@ export default function TargetApiInspector({
           key={target.id}
           className="rounded-lg border border-border bg-background p-4"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+              <span className="text-sm font-semibold text-foreground">
                 {PLATFORM_REGISTRY[target.platform].label}
               </span>
-              <span className="rounded-full bg-border/50 px-2.5 py-1 text-xs font-medium text-foreground">
-                {target.status}
-              </span>
+              <StatusBadge status={target.status} />
             </div>
             <button
               type="button"
               disabled={isBusy}
               onClick={() => onDeletePlatform(target)}
-              className="rounded-md border border-danger/40 px-3 py-1.5 text-sm font-medium text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-60"
+              className="ml-auto rounded-md border border-danger/40 px-3 py-1.5 text-sm font-medium text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {target.status === "PUBLISHED"
                 ? `Delete from ${PLATFORM_REGISTRY[target.platform].label}`
                 : "Remove platform"}
             </button>
           </div>
-          <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-            <div>
-              <dt className="text-xs font-medium text-muted">External ID</dt>
-              <dd className="mt-1 break-all font-mono text-xs text-foreground">
+          <dl className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+              <dt className="font-medium">External ID</dt>
+              <dd className="break-all font-mono text-foreground">
                 {target.externalId ?? "—"}
               </dd>
             </div>
-            <div>
-              <dt className="text-xs font-medium text-muted">Published at</dt>
-              <dd className="mt-1 text-foreground">
+            <div className="flex flex-wrap items-baseline gap-x-1.5">
+              <dt className="font-medium">Published at</dt>
+              <dd className="text-foreground">
                 {target.publishedAt ? (
                   <time dateTime={target.publishedAt.toISOString()}>
                     {publishedAtFormatter.format(target.publishedAt)}

@@ -9,6 +9,7 @@ import type {
   EditorPlatformLimits,
   EditorTargetStatus,
 } from "@/components/editor/editor-types";
+import { PlatformStatusDot } from "@/components/posts/status-badge";
 
 type PlatformTabsBarProps = {
   enabledPlatforms: readonly ActivePlatform[];
@@ -31,8 +32,8 @@ export default function PlatformTabsBar({
 }: PlatformTabsBarProps) {
   return (
     <div
-      role="tablist"
-      aria-label="Platform targets"
+      role="group"
+      aria-label="Target platforms"
       className="flex items-stretch gap-2.5 overflow-x-auto pb-1 snap-x snap-mandatory"
     >
       {ACTIVE_PLATFORMS.map((platform) => {
@@ -47,7 +48,6 @@ export default function PlatformTabsBar({
         return (
           <div
             key={platform}
-            role="presentation"
             className={`flex shrink-0 min-w-[152px] snap-start items-stretch gap-2 rounded-lg border p-2 ${
               !isEnabled
                 ? "border-border/60 bg-background/60 opacity-55"
@@ -60,22 +60,87 @@ export default function PlatformTabsBar({
                     : "border-border bg-surface hover:border-primary/40"
             }`}
           >
+            {!isLocked ? (
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={isEnabled}
+                aria-label={`Enable ${config.label}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onPlatformToggle(platform, !isEnabled);
+                }}
+                className={`my-auto flex h-4 w-4 shrink-0 items-center justify-center rounded border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  isEnabled
+                    ? "border-primary bg-primary text-background"
+                    : "border-border bg-background"
+                }`}
+              >
+                {isEnabled ? (
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    className="h-3 w-3"
+                  >
+                    <path
+                      d="m3.5 8 3 3 6-6"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                    />
+                  </svg>
+                ) : null}
+              </button>
+            ) : null}
             <button
               type="button"
-              role="tab"
-              aria-selected={isSelected}
+              aria-pressed={isSelected}
+              aria-controls={
+                isSelected && (isEnabled || isLocked) && limits !== undefined
+                  ? `platform-editor-${platform}`
+                  : undefined
+              }
+              data-platform-view
               disabled={!isEnabled && !isLocked}
               onClick={() => {
                 if (isEnabled || isLocked) onPlatformSelect(platform);
               }}
-              className="flex min-w-0 flex-1 flex-col items-start justify-center gap-1 text-left text-sm font-medium text-foreground disabled:cursor-not-allowed"
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
+                  return;
+                }
+
+                const viewButtons = Array.from(
+                  event.currentTarget
+                    .closest('[role="group"]')
+                    ?.querySelectorAll<HTMLButtonElement>(
+                      "[data-platform-view]",
+                    ) ?? [],
+                );
+                const currentIndex = viewButtons.indexOf(event.currentTarget);
+                if (currentIndex < 0) return;
+
+                event.preventDefault();
+                const direction = event.key === "ArrowRight" ? 1 : -1;
+                for (let offset = 1; offset < viewButtons.length; offset += 1) {
+                  const nextIndex =
+                    (currentIndex + direction * offset + viewButtons.length) %
+                    viewButtons.length;
+                  const nextButton = viewButtons[nextIndex];
+                  if (nextButton && !nextButton.disabled) {
+                    nextButton.focus();
+                    break;
+                  }
+                }
+              }}
+              className="flex min-w-0 flex-1 flex-col items-start justify-center gap-1 text-left text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed"
             >
-              <span className="truncate">{config.label}</span>
-              {status ? (
-                <span className="rounded border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted">
-                  {status}
-                </span>
-              ) : null}
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate">{config.label}</span>
+                {status ? <PlatformStatusDot status={status} /> : null}
+              </span>
               <span
                 className={`font-mono text-xs tabular-nums ${
                   !isEnabled
@@ -92,28 +157,11 @@ export default function PlatformTabsBar({
                     aria-label="Over platform limit"
                     className="font-semibold text-danger"
                   >
-                    {" "}⚠
+                    {" "}
+                    ⚠
                   </span>
                 ) : null}
               </span>
-            </button>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isEnabled}
-              aria-label={`Toggle ${config.label}`}
-              disabled={isLocked}
-              onClick={() => onPlatformToggle(platform, !isEnabled)}
-              className={`relative my-auto h-5 w-9 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                isEnabled ? "bg-primary" : "bg-border"
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`absolute start-0.5 top-0.5 h-4 w-4 rounded-full bg-background transition-transform ${
-                  isEnabled ? "translate-x-4" : "translate-x-0"
-                }`}
-              />
             </button>
           </div>
         );

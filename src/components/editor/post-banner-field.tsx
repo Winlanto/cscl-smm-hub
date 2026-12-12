@@ -42,16 +42,16 @@ export default function PostBannerField({
           </span>
         </div>
         {existingBannerUrl ? (
-          <div className="flex w-full justify-center overflow-hidden rounded-lg border border-border bg-background">
+          <div className="mx-auto w-fit max-w-full overflow-hidden rounded-lg border border-border bg-background/40">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={existingBannerUrl}
               alt="Post banner"
-              className="max-h-72 w-full object-contain"
+              className="block max-h-72 w-auto max-w-full object-contain"
             />
           </div>
         ) : (
-          <p className="rounded-lg border border-dashed border-border bg-background px-4 py-6 text-sm text-muted">
+          <p className="rounded-lg border border-dashed border-border bg-background px-4 py-3 text-xs text-muted">
             No banner attached
           </p>
         )}

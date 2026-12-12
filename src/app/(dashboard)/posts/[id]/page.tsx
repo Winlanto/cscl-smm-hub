@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import EditPostForm from "@/components/editor/edit-post-form";
+import StatusBadge from "@/components/posts/status-badge";
 import { getPostById } from "@/modules/posts/actions";
 
 export default async function PostDetailsPage({
@@ -50,9 +51,7 @@ export default async function PostDetailsPage({
             {post.title ?? "Untitled"}
           </h1>
         </div>
-        <span className="rounded-full bg-border/50 px-3 py-1.5 text-xs font-medium text-foreground">
-          {post.status}
-        </span>
+        <StatusBadge status={post.status} className="px-3 py-1.5" />
       </header>
       <EditPostForm key={`${post.id}-${post.status}`} post={post} />
     </section>

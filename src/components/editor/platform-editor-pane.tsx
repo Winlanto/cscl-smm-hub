@@ -44,7 +44,10 @@ export default function PlatformEditorPane({
   const ghostHeader = getGhostHeader(activePlatform, title);
 
   return (
-    <div className="flex min-w-0 flex-col">
+    <div
+      id={`platform-editor-${activePlatform}`}
+      className="flex min-w-0 flex-col"
+    >
       <div className="flex flex-wrap items-center gap-x-2">
         <label
           htmlFor={`target-content-${activePlatform}`}

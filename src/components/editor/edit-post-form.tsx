@@ -407,7 +407,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
                   type="button"
                   disabled={!canSave || enabledPlatforms.length === 0 || isBusy}
                   onClick={() => setShowPublishConfirmation(true)}
-                  className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Publish Now
                 </button>
@@ -416,7 +416,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
               <button
                 type="submit"
                 disabled={!canSave || isBusy}
-                className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isBusy ? "Saving..." : "Save Changes"}
               </button>
@@ -456,7 +456,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
                 onClick={() => {
                   void savePost("publish");
                 }}
-                className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Confirm Publish
               </button>
@@ -465,28 +465,30 @@ export default function EditPostForm({ post }: EditPostFormProps) {
         </div>
       ) : null}
 
-      <section className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 sm:p-6">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">
-            Platform Delivery
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            Delivery status, platform identifiers, timestamps, and raw API
-            responses.
-          </p>
-        </div>
-        <TargetApiInspector
-          targets={post.targets}
-          isBusy={isBusy}
-          onDeletePlatform={(target) => {
-            void handleDeleteTarget(
-              target.id,
-              target.platform,
-              target.status === "PUBLISHED",
-            );
-          }}
-        />
-      </section>
+      {post.status !== "DRAFT" ? (
+        <section className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 sm:p-6">
+          <div>
+            <h2 className="text-lg font-semibold text-foreground">
+              Platform Delivery
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              Delivery status, platform identifiers, timestamps, and raw API
+              responses.
+            </p>
+          </div>
+          <TargetApiInspector
+            targets={post.targets}
+            isBusy={isBusy}
+            onDeletePlatform={(target) => {
+              void handleDeleteTarget(
+                target.id,
+                target.platform,
+                target.status === "PUBLISHED",
+              );
+            }}
+          />
+        </section>
+      ) : null}
       <section className="flex flex-col gap-4 rounded-xl border border-danger/30 bg-surface p-5 sm:p-6">
         <div>
           <h2 className="text-lg font-semibold text-danger">Danger Zone</h2>
