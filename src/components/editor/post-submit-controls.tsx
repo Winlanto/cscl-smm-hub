@@ -1,0 +1,85 @@
+import type { SubmitIntent } from "@/modules/posts/schema";
+
+type PostSubmitControlsProps = {
+  canSaveDraft: boolean;
+  canPublish: boolean;
+  isSubmitting: boolean;
+  submittingIntent: SubmitIntent | null;
+  showPublishConfirmation: boolean;
+  onShowPublishConfirmationChange: (show: boolean) => void;
+  onConfirmPublish: () => void;
+};
+
+export default function PostSubmitControls({
+  canSaveDraft,
+  canPublish,
+  isSubmitting,
+  submittingIntent,
+  showPublishConfirmation,
+  onShowPublishConfirmationChange,
+  onConfirmPublish,
+}: PostSubmitControlsProps) {
+  return (
+    <>
+      <div className="flex flex-col justify-end gap-3 border-t border-border pt-5 sm:flex-row">
+        <button
+          type="submit"
+          disabled={!canSaveDraft || isSubmitting}
+          className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {isSubmitting
+            ? submittingIntent === "publish"
+              ? "Publishing..."
+              : "Saving..."
+            : "Save Draft"}
+        </button>
+        <button
+          type="button"
+          disabled={!canPublish || isSubmitting}
+          onClick={() => onShowPublishConfirmationChange(true)}
+          className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          Publish Now
+        </button>
+      </div>
+
+      {showPublishConfirmation ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="publish-confirmation-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4"
+        >
+          <div className="w-full max-w-md rounded-xl border border-border bg-surface p-6 shadow-xl">
+            <h2
+              id="publish-confirmation-title"
+              className="text-lg font-semibold text-foreground"
+            >
+              Publish this post now?
+            </h2>
+            <p className="mt-2 text-sm text-muted">
+              This will immediately send the post to every enabled platform.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => onShowPublishConfirmationChange(false)}
+                className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!canPublish || isSubmitting}
+                onClick={onConfirmPublish}
+                className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Confirm Publish
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
