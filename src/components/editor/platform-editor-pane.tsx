@@ -14,6 +14,7 @@ type PlatformEditorPaneProps = {
   content: string;
   limits: EditorPlatformLimits | undefined;
   onContentChange: (platform: Platform, content: string) => void;
+  readOnly?: boolean;
 };
 
 export default function PlatformEditorPane({
@@ -22,6 +23,7 @@ export default function PlatformEditorPane({
   content,
   limits,
   onContentChange,
+  readOnly = false,
 }: PlatformEditorPaneProps) {
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -80,11 +82,12 @@ export default function PlatformEditorPane({
           name="content"
           rows={10}
           value={content}
+          readOnly={readOnly}
           onChange={(event) =>
             onContentChange(activePlatform, event.target.value)
           }
           aria-invalid={!limits.isValid}
-          className={`w-full resize-y bg-transparent px-3.5 pb-2.5 text-sm leading-relaxed text-foreground focus:outline-none ${
+          className={`w-full resize-y bg-transparent px-3.5 pb-2.5 text-sm leading-relaxed text-foreground focus:outline-none read-only:cursor-default ${
             ghostHeader === null ? "pt-2.5" : "pt-0"
           }`}
         />

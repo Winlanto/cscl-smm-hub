@@ -64,40 +64,45 @@ export default async function PostsPage() {
             return (
               <li
                 key={post.id}
-                className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-start"
+                className="rounded-xl border border-border bg-surface transition-colors hover:border-primary/40 focus-within:border-primary"
               >
-                {thumbnail ? (
-                  // External R2 URLs are intentionally rendered with a plain img.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={thumbnail}
-                    alt={`Banner for ${title}`}
-                    loading="lazy"
-                    className="h-24 w-full rounded-md border border-border object-cover sm:w-36"
-                  />
-                ) : null}
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-semibold text-foreground">{title}</h2>
-                    <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-                      {post.category}
-                    </span>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${getStatusBadgeClass(post.status)}`}
+                <Link
+                  href={`/posts/${post.id}`}
+                  className="flex flex-col gap-4 p-4 outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-row sm:items-start"
+                >
+                  {thumbnail ? (
+                    // External R2 URLs are intentionally rendered with a plain img.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={thumbnail}
+                      alt={`Banner for ${title}`}
+                      loading="lazy"
+                      className="h-24 w-full rounded-md border border-border object-cover sm:w-36"
+                    />
+                  ) : null}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-semibold text-foreground">{title}</h2>
+                      <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                        {post.category}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-medium ${getStatusBadgeClass(post.status)}`}
+                      >
+                        {post.status}
+                      </span>
+                    </div>
+                    <time
+                      dateTime={post.createdAt.toISOString()}
+                      className="mt-2 block text-xs text-muted tabular-nums"
                     >
-                      {post.status}
-                    </span>
+                      {createdAtFormatter.format(post.createdAt)}
+                    </time>
+                    <p className="mt-3 whitespace-pre-wrap text-sm text-muted line-clamp-3">
+                      {post.targets[0]?.content ?? "—"}
+                    </p>
                   </div>
-                  <time
-                    dateTime={post.createdAt.toISOString()}
-                    className="mt-2 block text-xs text-muted tabular-nums"
-                  >
-                    {createdAtFormatter.format(post.createdAt)}
-                  </time>
-                  <p className="mt-3 whitespace-pre-wrap text-sm text-muted line-clamp-3">
-                    {post.targets[0]?.content ?? "—"}
-                  </p>
-                </div>
+                </Link>
               </li>
             );
           })}

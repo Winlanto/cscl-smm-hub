@@ -1,0 +1,513 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { type FormEvent, useRef, useState } from "react";
+import {
+  ACTIVE_PLATFORMS,
+  evaluatePlatformLimits,
+  isActivePlatform,
+  PLATFORM_REGISTRY,
+} from "@/config/platforms";
+import type { ActivePlatform } from "@/config/platforms";
+import type { Platform, PostCategory } from "@/generated/prisma/enums";
+import type { PostWithTargets } from "@/modules/posts/actions";
+import {
+  deletePost,
+  deletePostTarget,
+  editPublishedPost,
+  getPresignedUploadUrl,
+  updateDraftPost,
+} from "@/modules/posts/actions";
+import { useBannerSelection } from "@/components/editor/use-banner-selection";
+import PlatformEditorPane from "@/components/editor/platform-editor-pane";
+import PlatformTabsBar from "@/components/editor/platform-tabs-bar";
+import PostBannerField from "@/components/editor/post-banner-field";
+import PostDetailsFields from "@/components/editor/post-details-fields";
+import TargetApiInspector from "@/components/editor/target-api-inspector";
+
+type EditPostFormProps = {
+  post: PostWithTargets;
+};
+
+export default function EditPostForm({ post }: EditPostFormProps) {
+  const router = useRouter();
+  const isBusyRef = useRef(false);
+  const isDraft = post.status === "DRAFT";
+  const initialTargetContents = post.targets.reduce<
+    Partial<Record<Platform, string>>
+  >((contents, target) => {
+    contents[target.platform] = target.content;
+    return contents;
+  }, {});
+  const initialEnabledPlatforms = ACTIVE_PLATFORMS.filter((platform) =>
+    post.targets.some((target) => target.platform === platform),
+  );
+  const publishedPlatforms = ACTIVE_PLATFORMS.filter((platform) =>
+    post.targets.some(
+      (target) =>
+        target.platform === platform && target.status === "PUBLISHED",
+    ),
+  );
+  const [title, setTitle] = useState(post.title ?? "");
+  const [category, setCategory] = useState<PostCategory>(post.category);
+  const [targetContents, setTargetContents] =
+    useState<Partial<Record<Platform, string>>>(initialTargetContents);
+  const [enabledPlatforms, setEnabledPlatforms] = useState<ActivePlatform[]>(
+    () =>
+      isDraft ? initialEnabledPlatforms : publishedPlatforms,
+  );
+  const [selectedPlatform, setSelectedPlatform] = useState<ActivePlatform | null>(
+    () =>
+      (isDraft ? initialEnabledPlatforms[0] : publishedPlatforms[0]) ??
+      initialEnabledPlatforms[0] ??
+      ACTIVE_PLATFORMS[0] ??
+      null,
+  );
+  const [bannerRemoved, setBannerRemoved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+  const [showPublishConfirmation, setShowPublishConfirmation] = useState(false);
+  const {
+    file,
+    previewUrl,
+    clearSelectedFile,
+    handleSelectedFile,
+  } = useBannerSelection({ onError: setError });
+
+  const activePlatform =
+    selectedPlatform &&
+    (enabledPlatforms.includes(selectedPlatform) || !isDraft)
+      ? selectedPlatform
+      : (enabledPlatforms[0] ?? null);
+  const savedBannerUrl = bannerRemoved ? null : (post.mediaUrls[0] ?? null);
+  const hasMedia = file !== null || savedBannerUrl !== null;
+  const limitsByPlatform = new Map(
+    ACTIVE_PLATFORMS.map((platform) => [
+      platform,
+      evaluatePlatformLimits({
+        platform,
+        text: targetContents[platform] ?? "",
+        title,
+        hasMedia,
+      }),
+    ]),
+  );
+  const trimmedTitle = title.trim();
+  const platformsToSave = isDraft ? enabledPlatforms : publishedPlatforms;
+  const allTargetsValid = platformsToSave.every((platform) => {
+    const content = (targetContents[platform] ?? "").trim();
+    const limits = limitsByPlatform.get(platform);
+    return content.length > 0 && limits?.isValid === true;
+  });
+  const hasUnsupportedPublishedTarget =
+    !isDraft &&
+    post.targets.some(
+      (target) =>
+        target.status === "PUBLISHED" &&
+        !isActivePlatform(target.platform),
+    );
+  const canSave =
+    trimmedTitle.length > 0 &&
+    trimmedTitle.length <= 100 &&
+    allTargetsValid &&
+    (isDraft ||
+      (publishedPlatforms.length > 0 && !hasUnsupportedPublishedTarget));
+  const activeLimits = activePlatform
+    ? limitsByPlatform.get(activePlatform)
+    : undefined;
+  const activeTarget = activePlatform
+    ? post.targets.find((target) => target.platform === activePlatform)
+    : undefined;
+  const isActiveEditable =
+    isDraft ||
+    (activePlatform !== null &&
+      activeTarget?.status === "PUBLISHED" &&
+      publishedPlatforms.includes(activePlatform));
+
+  const savePost = async (intent: "draft" | "publish" = "draft") => {
+    if (!canSave || isBusyRef.current) return;
+    if (intent === "publish" && enabledPlatforms.length === 0) return;
+
+    isBusyRef.current = true;
+    setError(null);
+    setIsBusy(true);
+    setShowPublishConfirmation(false);
+
+    try {
+      let mediaUrls = savedBannerUrl ? [savedBannerUrl] : [];
+      if (file) {
+        const uploadResult = await getPresignedUploadUrl({
+          contentType: file.type,
+          contentLength: file.size,
+        });
+        if (!uploadResult.success) {
+          setError(uploadResult.error);
+          return;
+        }
+
+        const uploadResponse = await fetch(uploadResult.data.putUrl, {
+          method: "PUT",
+          headers: { "Content-Type": file.type },
+          body: file,
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!uploadResponse.ok) {
+          setError("Image upload failed. Please try again.");
+          return;
+        }
+        mediaUrls = [uploadResult.data.publicUrl];
+      }
+
+      const result = isDraft
+        ? await updateDraftPost({
+            id: post.id,
+            title: trimmedTitle,
+            category,
+            targets: enabledPlatforms.map((platform) => ({
+              platform,
+              content: (targetContents[platform] ?? "").trim(),
+            })),
+            mediaUrls,
+            intent,
+          })
+        : await editPublishedPost({
+            id: post.id,
+            title: trimmedTitle,
+            category,
+            hasMedia,
+            targets: publishedPlatforms.map((platform) => ({
+              platform,
+              content: (targetContents[platform] ?? "").trim(),
+            })),
+          });
+
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError(
+        file
+          ? "Image upload or post update failed. Check your connection and try again."
+          : "Post update failed. Check your connection and try again.",
+      );
+    } finally {
+      isBusyRef.current = false;
+      setIsBusy(false);
+    }
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void savePost();
+  };
+
+  const togglePlatform = (
+    platform: ActivePlatform,
+    isEnabled: boolean,
+  ) => {
+    if (!isDraft) return;
+    setEnabledPlatforms((current) =>
+      ACTIVE_PLATFORMS.filter((candidate) =>
+        candidate === platform ? isEnabled : current.includes(candidate),
+      ),
+    );
+    if (isEnabled) {
+      setSelectedPlatform(platform);
+    } else if (selectedPlatform === platform) {
+      setSelectedPlatform(
+        ACTIVE_PLATFORMS.find(
+          (candidate) =>
+            candidate !== platform && enabledPlatforms.includes(candidate),
+        ) ?? null,
+      );
+    }
+  };
+
+  const handleDeleteTarget = async (
+    targetId: string,
+    platform: Platform,
+    isPublished: boolean,
+  ) => {
+    const platformLabel = PLATFORM_REGISTRY[platform].label;
+    const confirmation = isPublished
+      ? `Delete this post from ${platformLabel}? This cannot be undone.`
+      : `Remove the ${platformLabel} platform from this post?`;
+    if (!window.confirm(confirmation) || isBusyRef.current) return;
+
+    isBusyRef.current = true;
+    setError(null);
+    setIsBusy(true);
+    try {
+      const result = await deletePostTarget({
+        postId: post.id,
+        targetId,
+      });
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      if (isActivePlatform(platform)) {
+        const remainingPlatforms = enabledPlatforms.filter(
+          (candidate) => candidate !== platform,
+        );
+        setEnabledPlatforms(remainingPlatforms);
+        setSelectedPlatform((current) =>
+          current === platform ? (remainingPlatforms[0] ?? null) : current,
+        );
+      }
+      setTargetContents((current) => {
+        const nextContents = { ...current };
+        delete nextContents[platform];
+        return nextContents;
+      });
+      router.refresh();
+    } catch {
+      setError("Could not remove this platform. Check your connection and try again.");
+    } finally {
+      isBusyRef.current = false;
+      setIsBusy(false);
+    }
+  };
+
+  const handleDeletePost = async () => {
+    if (
+      !window.confirm(
+        "Delete this post and remove its published platform messages? This cannot be undone.",
+      ) ||
+      isBusyRef.current
+    ) {
+      return;
+    }
+
+    isBusyRef.current = true;
+    setError(null);
+    setIsBusy(true);
+    try {
+      const result = await deletePost(post.id);
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      router.push("/posts");
+      router.refresh();
+    } catch {
+      setError("Could not delete this post. Check your connection and try again.");
+    } finally {
+      isBusyRef.current = false;
+      setIsBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <form
+        onSubmit={handleSubmit}
+        className="flex flex-col gap-5 rounded-xl border border-border bg-surface p-5 sm:p-6"
+      >
+        <fieldset
+          disabled={isBusy}
+          className="flex flex-col gap-5 border-0 p-0"
+        >
+          {error ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger"
+            >
+              {error}
+            </div>
+          ) : null}
+
+          {!isDraft ? (
+            <p className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">
+              Banner and platform toggles are locked after a post leaves DRAFT.
+              PUBLISHED platform content can be updated in place; remove a
+              platform using its action in Platform Delivery.
+            </p>
+          ) : null}
+
+          <PostDetailsFields
+            title={title}
+            category={category}
+            onTitleChange={setTitle}
+            onCategoryChange={setCategory}
+          />
+
+          <div className="flex flex-col gap-3">
+            <PlatformTabsBar
+              enabledPlatforms={enabledPlatforms}
+              selectedPlatform={activePlatform}
+              limitsByPlatform={limitsByPlatform}
+              onPlatformToggle={togglePlatform}
+              onPlatformSelect={setSelectedPlatform}
+              locked={
+                isDraft
+                  ? undefined
+                  : Object.fromEntries(
+                      ACTIVE_PLATFORMS.map((platform) => [platform, true]),
+                    )
+              }
+              statuses={Object.fromEntries(
+                post.targets
+                  .filter((target) => isActivePlatform(target.platform))
+                  .map((target) => [target.platform, target.status]),
+              )}
+            />
+            <PlatformEditorPane
+              activePlatform={activePlatform}
+              title={title}
+              content={
+                activePlatform ? targetContents[activePlatform] ?? "" : ""
+              }
+              limits={activeLimits}
+              readOnly={!isActiveEditable}
+              onContentChange={(platform, content) => {
+                setTargetContents((current) => ({
+                  ...current,
+                  [platform]: content,
+                }));
+              }}
+            />
+            {!isDraft && hasUnsupportedPublishedTarget ? (
+              <p className="text-sm text-warning">
+                This post has a published platform that is not currently
+                editable from the active platform tabs.
+              </p>
+            ) : null}
+          </div>
+
+          <PostBannerField
+            file={file}
+            previewUrl={previewUrl}
+            isSubmitting={isBusy}
+            existingBannerUrl={savedBannerUrl}
+            readOnly={!isDraft}
+            onFileSelected={(selectedFile) => {
+              void handleSelectedFile(selectedFile);
+            }}
+            onRemove={() => {
+              clearSelectedFile();
+              setBannerRemoved(true);
+              setError(null);
+            }}
+          />
+
+          <div className="flex flex-col justify-end gap-3 border-t border-border pt-5 sm:flex-row">
+            {isDraft ? (
+              <>
+                <button
+                  type="submit"
+                  disabled={!canSave || isBusy}
+                  className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isBusy ? "Saving..." : "Save Draft"}
+                </button>
+                <button
+                  type="button"
+                  disabled={!canSave || enabledPlatforms.length === 0 || isBusy}
+                  onClick={() => setShowPublishConfirmation(true)}
+                  className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Publish Now
+                </button>
+              </>
+            ) : (
+              <button
+                type="submit"
+                disabled={!canSave || isBusy}
+                className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isBusy ? "Saving..." : "Save Changes"}
+              </button>
+            )}
+          </div>
+        </fieldset>
+      </form>
+
+      {showPublishConfirmation ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-publish-confirmation-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4"
+        >
+          <div className="w-full max-w-md rounded-xl border border-border bg-surface p-6 shadow-xl">
+            <h2
+              id="edit-publish-confirmation-title"
+              className="text-lg font-semibold text-foreground"
+            >
+              Publish this post now?
+            </h2>
+            <p className="mt-2 text-sm text-muted">
+              This will immediately send the post to every enabled platform.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowPublishConfirmation(false)}
+                className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!canSave || enabledPlatforms.length === 0 || isBusy}
+                onClick={() => {
+                  void savePost("publish");
+                }}
+                className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Confirm Publish
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <section className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 sm:p-6">
+        <div>
+          <h2 className="text-lg font-semibold text-foreground">
+            Platform Delivery
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            Delivery status, platform identifiers, timestamps, and raw API
+            responses.
+          </p>
+        </div>
+        <TargetApiInspector
+          targets={post.targets}
+          isBusy={isBusy}
+          onDeletePlatform={(target) => {
+            void handleDeleteTarget(
+              target.id,
+              target.platform,
+              target.status === "PUBLISHED",
+            );
+          }}
+        />
+      </section>
+      <section className="flex flex-col gap-4 rounded-xl border border-danger/30 bg-surface p-5 sm:p-6">
+        <div>
+          <h2 className="text-lg font-semibold text-danger">Danger Zone</h2>
+          <p className="mt-1 text-sm text-muted">
+            Deleting this post permanently removes its published platform
+            messages and any unreferenced R2 media.
+          </p>
+        </div>
+        <div className="flex justify-end border-t border-danger/30 pt-4">
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => {
+              void handleDeletePost();
+            }}
+            className="rounded-md border border-danger/40 px-4 py-2 text-sm font-semibold text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isBusy ? "Deleting..." : "Delete Post"}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

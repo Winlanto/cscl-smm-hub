@@ -33,16 +33,21 @@ export default function PostBannerField({
   if (readOnly) {
     return (
       <div className="flex flex-col gap-3">
-        <span className="text-sm font-medium text-foreground">
-          Banner image
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-foreground">
+            Banner Image
+          </span>
+          <span className="rounded-full bg-border/50 px-2.5 py-1 text-xs font-medium text-muted">
+            Locked after publishing
+          </span>
+        </div>
         {existingBannerUrl ? (
-          <div className="aspect-video w-full overflow-hidden rounded-lg border border-border bg-background">
+          <div className="flex w-full justify-center overflow-hidden rounded-lg border border-border bg-background">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={existingBannerUrl}
               alt="Post banner"
-              className="h-full w-full object-cover"
+              className="max-h-72 w-full object-contain"
             />
           </div>
         ) : (
@@ -85,27 +90,29 @@ export default function PostBannerField({
         onChange={handleFileChange}
         className="sr-only"
       />
-      {previewUrl ? (
+      {previewUrl || existingBannerUrl ? (
         <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-3 sm:flex-row sm:items-center">
           <div className="aspect-video w-full shrink-0 overflow-hidden rounded-md border border-border bg-background sm:w-44">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={previewUrl}
-              alt="Selected banner preview"
+              src={previewUrl ?? existingBannerUrl ?? ""}
+              alt={previewUrl ? "Selected banner preview" : "Current banner"}
               className="h-full w-full object-cover"
             />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <div className="min-w-0">
               <p
-                title={file?.name}
+                title={file?.name ?? undefined}
                 className="truncate text-sm font-medium text-foreground"
               >
-                {file?.name}
+                {file?.name ?? "Current banner"}
               </p>
-              <p className="font-mono text-xs text-muted tabular-nums">
-                {file ? formatFileSize(file.size) : ""}
-              </p>
+              {file ? (
+                <p className="font-mono text-xs text-muted tabular-nums">
+                  {formatFileSize(file.size)}
+                </p>
+              ) : null}
             </div>
             <div className="flex gap-2">
               <button
