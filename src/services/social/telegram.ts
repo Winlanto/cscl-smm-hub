@@ -11,13 +11,25 @@ import type {
 const telegramMessageSchema = z.object({
   ok: z.literal(true),
   result: z.object({
-    message_id: z.number().int(),
+    message_id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   }),
 });
 
 const telegramErrorSchema = z.object({
   description: z.string().min(1),
 });
+
+const telegramDeleteSchema = z.object({
+  ok: z.literal(true),
+  result: z.literal(true),
+});
+
+function parseTelegramMessageId(externalId: string): number | null {
+  const trimmed = externalId.trim();
+  if (!/^[1-9]\d*$/.test(trimmed)) return null;
+  const id = Number(trimmed);
+  return Number.isSafeInteger(id) ? id : null;
+}
 
 function escapeHtml(text: string): string {
   return text
@@ -76,8 +88,9 @@ export function formatTelegramHtml(markdown: string): string {
 
 function buildTelegramRequest(
   payload: PublishPayload,
+  messageId?: number,
 ):
-  | { ok: true; url: string; body: Record<string, string> }
+  | { ok: true; url: string; body: Record<string, string | number> }
   | { ok: false; error: string } {
   const bannerUrl = payload.mediaUrls[0];
   const evaluation = evaluatePlatformLimits({
@@ -103,6 +116,31 @@ function buildTelegramRequest(
   const html = formatTelegramHtml(evaluation.formattedText);
   const baseUrl = `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}`;
 
+  if (messageId !== undefined) {
+    if (bannerUrl !== undefined) {
+      return {
+        ok: true,
+        url: `${baseUrl}/editMessageCaption`,
+        body: {
+          chat_id: env.TELEGRAM_CHAT_ID,
+          message_id: messageId,
+          caption: html,
+          ...(html.length > 0 ? { parse_mode: "HTML" } : {}),
+        },
+      };
+    }
+    return {
+      ok: true,
+      url: `${baseUrl}/editMessageText`,
+      body: {
+        chat_id: env.TELEGRAM_CHAT_ID,
+        message_id: messageId,
+        text: html,
+        parse_mode: "HTML",
+      },
+    };
+  }
+
   if (bannerUrl !== undefined) {
     return {
       ok: true,
@@ -125,9 +163,18 @@ function buildTelegramRequest(
 function parseTelegramResponse(
   response: Response,
   rawResponse: unknown,
+  existingExternalId?: string,
 ): PublishResult {
   if (!response.ok) {
     const parsedError = telegramErrorSchema.safeParse(rawResponse);
+    if (
+      existingExternalId !== undefined &&
+      response.status === 400 &&
+      parsedError.success &&
+      /message is not modified/i.test(parsedError.data.description)
+    ) {
+      return { success: true, externalId: existingExternalId, rawResponse };
+    }
     const detail = parsedError.success
       ? parsedError.data.description
       : `HTTP ${response.status}`;
@@ -139,6 +186,7 @@ function parseTelegramResponse(
   }
 
   const parsedMessage = telegramMessageSchema.safeParse(rawResponse);
+
   if (!parsedMessage.success) {
     return {
       success: false,
@@ -154,6 +202,41 @@ function parseTelegramResponse(
   };
 }
 
+// Helper function to send a request to the Telegram API. It handles the response, including error handling and parsing the response for success or failure. It also supports editing an existing message if an external message ID is provided.
+async function sendTelegramRequest(
+  url: string,
+  body: Record<string, string | number>,
+  existingExternalId?: string,
+): Promise<PublishResult> {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000),
+    });
+
+    const rawText = await response.text();
+    let rawResponse: unknown;
+    if (rawText.length > 0) {
+      try {
+        rawResponse = JSON.parse(rawText);
+      } catch {
+        rawResponse = { status: response.status, body: rawText };
+      }
+    }
+
+    return parseTelegramResponse(response, rawResponse, existingExternalId);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Unknown network error";
+    return {
+      success: false,
+      errorMessage: `Telegram request failed: ${message}`,
+    };
+  }
+}
+
 export const telegramAdapter: SocialPlatformAdapter = {
   platform: "TELEGRAM",
   editStrategy: "NATIVE_EDIT",
@@ -162,33 +245,53 @@ export const telegramAdapter: SocialPlatformAdapter = {
     if (!request.ok) {
       return { success: false, errorMessage: request.error };
     }
+    return await sendTelegramRequest(request.url, request.body);
+  },
+
+  // The edit method allows editing an existing post on Telegram using the external message ID. It returns a result indicating success or failure.
+  async edit(
+    externalId: string,
+    payload: PublishPayload,
+  ): Promise<PublishResult> {
+    const messageId = parseTelegramMessageId(externalId);
+    if (messageId === null) {
+      return { success: false, errorMessage: "Invalid Telegram message ID." };
+    }
+    const request = buildTelegramRequest(payload, messageId);
+    if (!request.ok) {
+      return { success: false, errorMessage: request.error };
+    }
+    return sendTelegramRequest(request.url, request.body, String(messageId));
+  },
+
+  // The delete method allows deleting an existing post on Telegram using the external message ID. It returns a result indicating success or failure.
+  async delete(externalId: string): Promise<boolean> {
+    const messageId = parseTelegramMessageId(externalId);
+    if (messageId === null) return false;
 
     try {
-      const response = await fetch(request.url, {
+      const url = `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/deleteMessage`;
+      const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request.body),
+        body: JSON.stringify({
+          chat_id: env.TELEGRAM_CHAT_ID,
+          message_id: messageId,
+        }),
         signal: AbortSignal.timeout(10000),
       });
-
-      const rawText = await response.text();
-      let rawResponse: unknown;
-      if (rawText.length > 0) {
-        try {
-          rawResponse = JSON.parse(rawText);
-        } catch {
-          rawResponse = { status: response.status, body: rawText };
-        }
-      }
-
-      return parseTelegramResponse(response, rawResponse);
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Unknown network error";
-      return {
-        success: false,
-        errorMessage: `Telegram request failed: ${message}`,
-      };
+      if (response.status === 404) return true;
+      const rawResponse: unknown = await response.json().catch(() => null);
+      if (response.ok)
+        return telegramDeleteSchema.safeParse(rawResponse).success;
+      const parsed = telegramErrorSchema.safeParse(rawResponse);
+      return (
+        response.status === 400 &&
+        parsed.success &&
+        /message to delete not found/i.test(parsed.data.description)
+      );
+    } catch {
+      return false;
     }
   },
 };
