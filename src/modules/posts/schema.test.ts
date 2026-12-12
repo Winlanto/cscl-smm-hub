@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { evaluatePlatformLimits } from "@/config/platforms";
-import { isAllowedR2MediaUrl, createPostSchema } from "./schema";
+import {
+  createPostSchema,
+  deletePostTargetSchema,
+  editPublishedPostSchema,
+  isAllowedR2MediaUrl,
+  updateDraftPostSchema,
+} from "./schema";
 
 // Test constants for R2 URL and valid UUIDs
 const TEST_R2_URL = "https://pub-test.r2.dev";
@@ -168,6 +174,174 @@ describe("createPostSchema", () => {
         intent: "draft",
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("updateDraftPostSchema", () => {
+  const schema = updateDraftPostSchema(TEST_R2_URL);
+
+  it("allows a draft with no targets", () => {
+    // Arrange
+    const input = {
+      id: ` ${VALID_UUID} `,
+      title: "Season 7 Open",
+      category: "ANNOUNCEMENTS",
+      targets: [],
+      mediaUrls: [],
+      intent: "draft",
+    };
+
+    // Act
+    const result = schema.safeParse(input);
+
+    // Assert
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.id).toBe(VALID_UUID);
+      expect(result.data.targets).toEqual([]);
+    }
+  });
+
+  it("requires at least one target when publishing", () => {
+    // Arrange
+    const input = {
+      id: VALID_UUID,
+      title: "Season 7 Open",
+      category: "ANNOUNCEMENTS",
+      targets: [],
+      mediaUrls: [],
+      intent: "publish",
+    };
+
+    // Act
+    const result = schema.safeParse(input);
+
+    // Assert
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts publishing with a platform target", () => {
+    // Arrange
+    const input = {
+      id: VALID_UUID,
+      title: "Season 7 Open",
+      category: "ANNOUNCEMENTS",
+      targets: [{ platform: "DISCORD", content: "Registration is open" }],
+      mediaUrls: [],
+      intent: "publish",
+    };
+
+    // Act
+    const result = schema.safeParse(input);
+
+    // Assert
+    expect(result.success).toBe(true);
+  });
+});
+
+describe("editPublishedPostSchema", () => {
+  it("rejects an empty targets array", () => {
+    // Arrange
+    const input = {
+      id: VALID_UUID,
+      title: "Season 7 Open",
+      category: "ANNOUNCEMENTS",
+      hasMedia: false,
+      targets: [],
+    };
+
+    // Act
+    const result = editPublishedPostSchema.safeParse(input);
+
+    // Assert
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects duplicate platforms", () => {
+    // Arrange
+    const input = {
+      id: VALID_UUID,
+      title: "Season 7 Open",
+      category: "ANNOUNCEMENTS",
+      hasMedia: false,
+      targets: [
+        { platform: "DISCORD", content: "Registration is open" },
+        { platform: "DISCORD", content: "Registration closes Friday" },
+      ],
+    };
+
+    // Act
+    const result = editPublishedPostSchema.safeParse(input);
+
+    // Assert
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects Telegram text over 1024 characters when media is present", () => {
+    // Arrange
+    const input = {
+      id: VALID_UUID,
+      title: "T",
+      category: "ANNOUNCEMENTS",
+      hasMedia: true,
+      targets: [{ platform: "TELEGRAM", content: "a".repeat(1022) }],
+    };
+
+    // Act
+    const result = editPublishedPostSchema.safeParse(input);
+
+    // Assert
+    expect(result.success).toBe(false);
+  });
+
+  it("allows Telegram text up to 4096 characters without media", () => {
+    // Arrange
+    const input = {
+      id: VALID_UUID,
+      title: "T",
+      category: "ANNOUNCEMENTS",
+      hasMedia: false,
+      targets: [{ platform: "TELEGRAM", content: "a".repeat(4093) }],
+    };
+
+    // Act
+    const result = editPublishedPostSchema.safeParse(input);
+
+    // Assert
+    expect(result.success).toBe(true);
+  });
+});
+
+describe("deletePostTargetSchema", () => {
+  it("accepts and trims the post and target IDs", () => {
+    // Arrange
+    const input = {
+      postId: ` ${VALID_UUID} `,
+      targetId: ` ${VALID_UUID} `,
+    };
+
+    // Act
+    const result = deletePostTargetSchema.safeParse(input);
+
+    // Assert
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).toEqual({
+        postId: VALID_UUID,
+        targetId: VALID_UUID,
+      });
+    }
+  });
+
+  it("rejects an empty ID", () => {
+    // Arrange
+    const input = { postId: " ", targetId: VALID_UUID };
+
+    // Act
+    const result = deletePostTargetSchema.safeParse(input);
+
+    // Assert
+    expect(result.success).toBe(false);
   });
 });
 
