@@ -2,60 +2,62 @@
 
 [![CI Quality Gate](https://github.com/Winlanto/cscl-smm-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/Winlanto/cscl-smm-hub/actions/workflows/ci.yml)
 
-Internal Corporate B2B SaaS Dashboard for multi-platform esports content scheduling, validation, and analytics.
+CSCL SMM Hub is an internal social publishing and operations dashboard for the CSCL esports ecosystem. It centralizes cross-platform post creation, delivery status, editing, media storage, and operational oversight in a single zero-bloat application.
 
-CSCL SMM Hub centralizes drafting, validation, scheduling, publishing, historical backfill, and performance tracking across Discord, Telegram, X/Twitter, FACEIT, and the CSCL Website.
+**Source-Available:** `UNLICENSED` — All Rights Reserved. Public source visibility is provided for engineering portfolio review; commercial copying is prohibited.
 
-## Key Engineering Highlights
+## Implemented Features
 
-- **1:1 Horizontal Platform Tabs & Registry-Driven UI:** Build multi-platform delivery plans from `ACTIVE_PLATFORMS` with Smart Defaults, deterministic N-to-1 Discord channel mapping (including archived sponsor channels), and duplicate protection enforced by Zod v4 plus MariaDB's `@@unique([postId, platform])` invariant.
-- **Direct-to-R2 Media Pipeline:** Generate short-lived S3 Presigned URLs (`@aws-sdk/s3-request-presigner`) with server-generated UUID keys and strict MIME whitelisting for direct browser uploads to Cloudflare R2 ($0 egress, zero server `Buffer` proxying).
-- **Fault-Tolerant Scheduler (Zero-Bloat):** MariaDB-backed queue triggered via system `crontab` with atomic `PROCESSING` locks, 5-minute stale lock recovery, `Promise.allSettled()` failure isolation, and 10-second `AbortSignal` timeouts.
-- **Dual-Mode Post Editing:** In-place `NATIVE_EDIT` for Discord, Telegram, and the CSCL Website; opt-in `REPLACE_ON_EDIT` for X/Twitter and FACEIT.
-- **Time-Window Clustered Backfill & Idempotent Sync:** Reconstruct and sync historical posts from external platforms without duplicates using `(platform, externalId)` unique constraints.
-- **Database-Driven Few-Shot AI Assistant:** Generate drafts from tournament bullet points using category-matched exemplar posts (`isExemplar`) queried from MariaDB, with mandatory human review.
+**Current `main` — Stage 1 + Stage 2 Task 2.1**
 
-## Approved Tech Stack (Zero-Bloat)
+- **Cross-platform publishing:** Real Discord Webhook publishing with `?wait=true` and Telegram Bot API publishing with HTML parsing, Unicode code/link tokenization, and UTF-16 1024-character media / 4096-character text limits.
+- **Idempotent operations:** In-place `NATIVE_EDIT` and deletion for Discord and Telegram use the persisted `externalId`, with delivery failures isolated per platform.
+- **Operational SSR Dashboard (`/`):** Database-backed summary and recent-post registry with no external health-ping overhead; registry-driven `Platforms` matrix reports active platforms as `Enabled` and remaining platforms as `Planned`.
+- **Searchable Post Registry (`/posts`):** Combined title/content search plus status, category, and active-platform filters.
+- **Post Inspector (`/posts/[id]`):** Draft editing, delivery status, guarded post/platform deletion, and expandable raw `apiResponse` JSON rendered in `Geist Mono`.
+- **Horizontal Platform Tabs Bar (`platform-tabs-bar.tsx`):** 1:1 tabs for active platforms with per-platform enable/disable checkboxes and live per-tab character/line counters from `evaluatePlatformLimits`.
+- **Direct Cloudflare R2 uploads:** Browser `PUT` uploads from Presigned URLs with signed `content-type` and `content-length` headers; PNG/JPEG magic-byte validation and reference-safe `DeleteObjectCommand` orphan cleanup.
+- **Fault-isolated dispatch:** External HTTP delivery is settled with `Promise.allSettled` before MariaDB delivery persistence.
+- **111 Vitest unit tests** covering schemas, adapters, platform limits, storage validation, and signed deletion behavior.
+- **CI Quality Gate:** GitHub Actions runs `lint`, `test`, `build`, and `typecheck` before merge.
+- **Portable AI-Assisted Engineering:** Root `AGENTS.md` plus `Builder` and harness-enforced read-only `Reviewer` profiles keep implementation and audit workflows repository-native.
 
-- **Framework & Language:** Next.js 16 (App Router, Server Actions), React 19, TypeScript 5+ (`strict`, `noUncheckedIndexedAccess`)
-- **Database & ORM:** MariaDB 11, Prisma 7 (`prisma-client`, `@prisma/adapter-mariadb`, `mariadb`); local development uses a Docker container
-- **Object Storage:** Cloudflare R2 (`@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`)
-- **Forms & Validation:** Zod v4, `react-hook-form` (`@hookform/resolvers`)
-- **Styling & UI:** Tailwind CSS v4 (CSCL brand tokens via `@theme inline`, dark-only App Shell), `Inter` + `Geist Mono` (`next/font/google`), `shadcn/ui`, `react-markdown`
-- **Authentication & Runtime:** CSCL Identity-Aware Proxy (`nginx` `X-Auth-*` headers); production `server.mjs` uses a Unix Domain Socket with `0660` permissions
-- **Infrastructure:** Docker & Docker Compose, system `crontab`, GitHub Actions GitHub Actions CI
-- **Testing:** Vitest for unit and integration tests
+## Tech Stack
 
-## Architecture & Technical Specification
+| Area | Implemented technology |
+| :--- | :--- |
+| Framework | Next.js 16.4.6 App Router, React 19.3.0, React Server Components / Server Actions; React Compiler and Cache Components OFF |
+| Language | TypeScript 5+ with `strict: true` and `noUncheckedIndexedAccess: true` |
+| Database | MariaDB 11 with Prisma 7.10.1 (`prisma-client`, `@prisma/adapter-mariadb`, `mariadb`) |
+| Storage | Cloudflare R2 via `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` |
+| Validation & Forms | Zod v4.6.7 and typed React state |
+| Styling | Tailwind CSS v4.3.3 with CSCL semantic brand tokens, `Inter`, and `Geist Mono` |
+| Testing & CI | Vitest 5.1.2 and GitHub Actions |
 
-See the [Architecture & Technical Specification](./docs/ARCHITECTURE.md).
+## Roadmap
 
-## Scripts
+### Completed: Stage 1 & Task 2.1
 
-- `npm run lint` — run ESLint
-- `npm test` — run Vitest tests using `vitest.config.mts`
-- `npm run build` — create the production build
-- `npm run typecheck` — run the TypeScript typecheck
-- GitHub Actions CI Quality Gate (`.github/workflows/ci.yml`) runs lint, test, build, and typecheck.
+- Stage 1 database core, R2 storage, design system, base UI/CRUD, Discord and Telegram adapters, Post Inspector, raw-response debugging, native edit/delete, and media orphan cleanup.
 
-## Local Development Quickstart
+### Planned: Tasks 2.2–6.3
+
+- **Task 2.2:** `PostTarget` (`channelKey`, `metadata`) migration, `react-hook-form` (`useWatch`), `← / →` step buttons, `"Fill other enabled platforms"` helper, and N-to-1 Discord channel selector.
+- **Task 2.3:** Remaining CSCL Website, X API v2, and FACEIT adapters with `REPLACE_ON_EDIT`.
+- **Stage 3:** MariaDB `FOR UPDATE SKIP LOCKED` scheduler, granular retry and stale-lock recovery, Unix socket `server.mjs` behind CSCL nginx `X-Auth-*` SSO/RBAC.
+- **Stage 4:** Split-View Live Preview, calendar, settings, and clustered history Backfill/Delta Sync.
+- **Stage 5:** Few-Shot AI assistant backed by MariaDB exemplar posts.
+- **Stage 6:** Sponsor Analytics and Unified Comment Inbox.
+
+## Local Quick Start
 
 ```bash
-cp .env.example .env
-npm install
 docker compose up -d
+cp .env.example .env
 npx prisma migrate dev
 npx prisma generate
 npm run dev
+npm run check
 ```
 
-## AI-Assisted Engineering Workflow
-
-- Compact, vendor-agnostic root `AGENTS.md` points to `docs/ARCHITECTURE.md` as the Single Source of Truth.
-- `.github/agents/` separates the `Builder` role from the harness-enforced, read-only `Reviewer`.
-- The `QA` role is scheduled for Stage 2.
-- Critical core ownership remains manual-only: Prisma migrations, auth/Whitelist, R2 Presigned URLs, social adapters, and scheduler.
-
-## License
-
-Proprietary / Source-Available (`UNLICENSED` — All Rights Reserved). See `./LICENSE` for details.
+Architecture and implementation decisions are specified in [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
