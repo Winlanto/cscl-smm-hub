@@ -17,6 +17,10 @@ import {
   postIdSchema,
   updateDraftPostSchema,
   type UpdateDraftPostInput,
+  deletePostTargetSchema,
+  type DeletePostTargetInput,
+  editPublishedPostSchema,
+  type EditPublishedPostInput,
 } from "./schema";
 import { getSocialAdapter } from "@/services/social";
 import type {
@@ -387,6 +391,291 @@ export async function updateDraftPost(
     return {
       success: false,
       error: "Failed to update draft post.",
+    };
+  }
+}
+
+// Action to delete a post. It validates the ID, checks if the post exists, and attempts to delete it from its targets using the appropriate social adapters. If successful, it cleans up any unused media files and revalidates the relevant paths.
+export async function deletePost(
+  id: string,
+): Promise<ActionResult<{ id: string }>> {
+  const parsedId = postIdSchema.safeParse(id);
+  if (!parsedId.success) {
+    return { success: false, error: "Invalid post ID." };
+  }
+  try {
+    const post = await db.post.findUnique({
+      where: { id: parsedId.data },
+      include: { targets: true },
+    });
+    if (!post) {
+      return { success: false, error: "Post not found." };
+    }
+
+    for (const target of post.targets) {
+      if (target.status === "PUBLISHED" && target.externalId) {
+        const adapter = getSocialAdapter(target.platform);
+        if (!adapter) {
+          return {
+            success: false,
+            error: `No adapter found for platform ${target.platform}.`,
+          };
+        }
+        if (!adapter.delete) {
+          return {
+            success: false,
+            error: `No delete method found for platform ${target.platform}.`,
+          };
+        }
+        const deleted = adapter?.delete
+          ? await adapter.delete(target.externalId, "default")
+          : false;
+        if (!deleted) {
+          return {
+            success: false,
+            error: `Failed to delete post from ${target.platform}.`,
+          };
+        }
+      }
+    }
+    const parsedMedia = storedMediaUrlsSchema.safeParse(post.mediaUrls);
+    await db.post.delete({ where: { id: parsedId.data } });
+    if (parsedMedia.success) {
+      await cleanupUnusedR2Media(parsedMedia.data);
+    }
+    revalidatePath("/posts");
+    revalidatePath(`/posts/${post.id}`);
+    return { success: true, data: { id: post.id } };
+  } catch (error) {
+    console.error("Failed to delete post:", error);
+    return {
+      success: false,
+      error: "Failed to delete post.",
+    };
+  }
+}
+
+// Action to delete a specific target from a post. It validates the input, checks if the post and target exist, and attempts to delete the target from the appropriate social platform if it was published. It then updates the post's status based on the remaining targets and cleans up any unused media files.
+export async function deletePostTarget(
+  input: DeletePostTargetInput,
+): Promise<ActionResult<{ postId: string }>> {
+  const parsed = deletePostTargetSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: "Invalid target id." };
+  }
+  try {
+    const post = await db.post.findUnique({
+      where: { id: parsed.data.postId },
+      include: { targets: true },
+    });
+    const target = post?.targets.find((t) => t.id === parsed.data.targetId);
+    if (!post || !target) {
+      return { success: false, error: "Post or target not found." };
+    }
+    if (target.status === "PUBLISHED" && target.externalId) {
+      const adapter = getSocialAdapter(target.platform);
+      if (!adapter) {
+        return {
+          success: false,
+          error: `No adapter found for platform ${target.platform}.`,
+        };
+      }
+      const deleted = await adapter?.delete?.(target.externalId, "default");
+      if (!deleted) {
+        return {
+          success: false,
+          error: `Failed to delete post from ${target.platform}.`,
+        };
+      }
+    }
+    const rest = post.targets.filter((t) => t.id !== parsed.data.targetId);
+    const published = rest.filter((t) => t.status === "PUBLISHED").length;
+    const nextStatus: PostStatus =
+      post.status === "DRAFT" || rest.length === 0
+        ? "DRAFT"
+        : published === rest.length
+          ? "PUBLISHED"
+          : published > 0
+            ? "PARTIAL"
+            : "FAILED";
+
+    await db.$transaction([
+      db.postTarget.delete({ where: { id: target.id } }),
+      db.post.update({ where: { id: post.id }, data: { status: nextStatus } }),
+    ]);
+    revalidatePath("/posts");
+    revalidatePath(`/posts/${post.id}`);
+    return { success: true, data: { postId: post.id } };
+  } catch (error) {
+    console.error("Failed to delete post target:", error);
+    return {
+      success: false,
+      error: "Failed to delete post target.",
+    };
+  }
+}
+
+// Action to edit a published post. It validates the input, checks if the post exists and is published, and attempts to edit the content of each target using the appropriate social adapters. It returns an ActionResult indicating success or failure.
+export async function editPublishedPost(
+  input: EditPublishedPostInput,
+): Promise<ActionResult<{ id: string }>> {
+  const parsedId = postIdSchema.safeParse(input?.id);
+  if (!parsedId.success) {
+    return { success: false, error: "Invalid post id." };
+  }
+  try {
+    const post = await db.post.findUnique({
+      where: { id: parsedId.data },
+      include: { targets: true },
+    });
+    if (!post) {
+      return { success: false, error: "Post not found." };
+    }
+    if (post.status === "DRAFT") {
+      return {
+        success: false,
+        error: "Use draft update for draft posts.",
+      };
+    }
+
+    const parsedMedia = storedMediaUrlsSchema.safeParse(post.mediaUrls);
+    if (!parsedMedia.success) {
+      return {
+        success: false,
+        error: "Failed to load post: invalid media data.",
+      };
+    }
+    const mediaUrls = parsedMedia.data;
+    const parsed = editPublishedPostSchema.safeParse({
+      ...input,
+      hasMedia: mediaUrls.length > 0,
+    });
+    if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message ?? "Invalid input data.";
+      return { success: false, error: message };
+    }
+    for (const existingTarget of post.targets) {
+      if (
+        existingTarget.status === "PUBLISHED" &&
+        !parsed.data.targets.some((t) => t.platform === existingTarget.platform)
+      ) {
+        return {
+          success: false,
+          error: `Published target ${existingTarget.platform} cannot be unchecked. Delete it explicitly.`,
+        };
+      }
+    }
+    const editTargets: Array<{
+      target: PostTarget;
+      externalId: string;
+      content: string;
+    }> = [];
+    for (const item of parsed.data.targets) {
+      const existing = post.targets.find((t) => t.platform === item.platform);
+      if (
+        !existing ||
+        existing.status !== "PUBLISHED" ||
+        !existing.externalId
+      ) {
+        return {
+          success: false,
+          error: `Target ${item.platform} is not published and cannot be edited.`,
+        };
+      }
+      editTargets.push({
+        target: existing,
+        externalId: existing.externalId,
+        content: item.content,
+      });
+    }
+
+    const settledEdits = await Promise.allSettled(
+      editTargets.map(async ({ target, externalId, content }) => {
+        const adapter = getSocialAdapter(target.platform);
+        return adapter?.editStrategy === "NATIVE_EDIT" && adapter.edit
+          ? adapter.edit(externalId, {
+              title: parsed.data.title,
+              text: content,
+              mediaUrls,
+              channelKey: "default",
+            })
+          : {
+              success: false,
+              errorMessage: `Platform ${target.platform} does not support native edit.`,
+            };
+      }),
+    );
+
+    const outcomes = editTargets.map((item, index) => {
+      const settled = settledEdits[index];
+      const result: PublishResult =
+        settled?.status === "fulfilled"
+          ? settled.value
+          : {
+              success: false,
+              errorMessage: "Unexpected error occurred while editing the post.",
+            };
+      return { ...item, result };
+    });
+
+    const failed = outcomes.filter((o) => !o.result.success);
+    const writes = await Promise.allSettled([
+      ...outcomes.map(({ target, content, result }) => {
+        const apiResponse = toJsonValue(
+          result.rawResponse ??
+            (result.success
+              ? null
+              : {
+                  error: result.errorMessage ?? "Edit failed.",
+                }),
+        );
+        return db.postTarget.update({
+          where: { id: target.id },
+          data: {
+            ...(result.success ? { content } : {}),
+            ...(apiResponse !== null ? { apiResponse } : {}),
+          },
+        });
+      }),
+      ...(failed.length < outcomes.length
+        ? [
+            db.post.update({
+              where: { id: post.id },
+              data: {
+                title: parsed.data.title,
+                category: parsed.data.category,
+              },
+            }),
+          ]
+        : []),
+    ]);
+
+    revalidatePath("/posts");
+    revalidatePath(`/posts/${post.id}`);
+
+    if (writes.some((w) => w.status === "rejected")) {
+      return {
+        success: false,
+        error: "Edited on platform, but failed to save changes in database.",
+      };
+    }
+    if (failed.length > 0) {
+      return {
+        success: false,
+        error: failed
+          .map(
+            (o) =>
+              `${o.target.platform}: ${o.result.errorMessage ?? "Edit failed."}`,
+          )
+          .join("; "),
+      };
+    }
+    return { success: true, data: { id: post.id } };
+  } catch (error) {
+    console.error("Failed to edit published post:", error);
+    return {
+      success: false,
+      error: "Failed to edit published post.",
     };
   }
 }
