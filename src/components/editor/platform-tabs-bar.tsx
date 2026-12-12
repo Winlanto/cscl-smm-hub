@@ -139,7 +139,9 @@ export default function PlatformTabsBar({
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate">{config.label}</span>
-                {status ? <PlatformStatusDot status={status} /> : null}
+                {status && isEnabled && isLocked ? (
+                  <PlatformStatusDot status={status} />
+                ) : null}
               </span>
               <span
                 className={`font-mono text-xs tabular-nums ${
