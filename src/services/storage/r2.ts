@@ -2,6 +2,7 @@ import {
   S3Client,
   ListObjectsV2Command,
   PutObjectCommand,
+  DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 import { env } from "@/config/env";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -70,6 +71,54 @@ export async function checkR2Connection(): Promise<boolean> {
     return true;
   } catch (error) {
     console.error("Error checking R2 connection:", error);
+    return false;
+  }
+}
+
+// helper function to extract the image key from the public URL, ensuring it is a valid R2 image URL
+const IMAGE_KEY_PREFIX = "images/";
+
+export function extractR2ImageKey(
+  publicUrl: string,
+  r2PublicUrl: string = env.R2_PUBLIC_URL,
+): string | null {
+  const baseUrl = r2PublicUrl.trim().replace(/\/+$/, "");
+  if (!baseUrl) return null;
+
+  const fullPrefix = `${baseUrl}/${IMAGE_KEY_PREFIX}`;
+  if (!publicUrl.startsWith(fullPrefix)) return null;
+
+  const fileName = publicUrl.slice(fullPrefix.length);
+  if (
+    !fileName ||
+    fileName === "." ||
+    fileName === ".." ||
+    fileName.includes("/") ||
+    fileName.includes("\\") ||
+    fileName.includes("?") ||
+    fileName.includes("#")
+  ) {
+    return null;
+  }
+
+  return `${IMAGE_KEY_PREFIX}${fileName}`;
+}
+
+// Delete an image object from R2 strictly if its URL belongs to R2_PUBLIC_URL/images/
+export async function deleteImageFromR2(publishUrl: string): Promise<boolean> {
+  const key = extractR2ImageKey(publishUrl);
+  if (!key) {
+    return false;
+  }
+  try {
+    const command = new DeleteObjectCommand({
+      Bucket: env.R2_BUCKET_NAME,
+      Key: key,
+    });
+    await r2Client.send(command, { abortSignal: AbortSignal.timeout(10000) });
+    return true;
+  } catch (error) {
+    console.error(`Error deleting R2 object (${key}):`, error);
     return false;
   }
 }
