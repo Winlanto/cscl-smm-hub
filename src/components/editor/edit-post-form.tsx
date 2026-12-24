@@ -9,7 +9,7 @@ import {
   PLATFORM_REGISTRY,
 } from "@/config/platforms";
 import type { ActivePlatform } from "@/config/platforms";
-import type { Platform, PostCategory } from "@/generated/prisma/enums";
+import type { Platform } from "@/generated/prisma/enums";
 import type { PostWithTargets } from "@/modules/posts/actions";
 import {
   deletePost,
@@ -19,6 +19,7 @@ import {
   updateDraftPost,
 } from "@/modules/posts/actions";
 import { useBannerSelection } from "@/components/editor/use-banner-selection";
+import { usePostEditorForm } from "@/components/editor/use-post-editor-form";
 import PlatformEditorPane from "@/components/editor/platform-editor-pane";
 import PlatformTabsBar from "@/components/editor/platform-tabs-bar";
 import PostBannerField from "@/components/editor/post-banner-field";
@@ -34,9 +35,11 @@ export default function EditPostForm({ post }: EditPostFormProps) {
   const isBusyRef = useRef(false);
   const isDraft = post.status === "DRAFT";
   const initialTargetContents = post.targets.reduce<
-    Partial<Record<Platform, string>>
+    Partial<Record<ActivePlatform, string>>
   >((contents, target) => {
-    contents[target.platform] = target.content;
+    if (isActivePlatform(target.platform)) {
+      contents[target.platform] = target.content;
+    }
     return contents;
   }, {});
   const initialEnabledPlatforms = ACTIVE_PLATFORMS.filter((platform) =>
@@ -48,14 +51,36 @@ export default function EditPostForm({ post }: EditPostFormProps) {
         target.platform === platform && target.status === "PUBLISHED",
     ),
   );
-  const [title, setTitle] = useState(post.title ?? "");
-  const [category, setCategory] = useState<PostCategory>(post.category);
-  const [targetContents, setTargetContents] =
-    useState<Partial<Record<Platform, string>>>(initialTargetContents);
-  const [enabledPlatforms, setEnabledPlatforms] = useState<ActivePlatform[]>(
-    () =>
-      isDraft ? initialEnabledPlatforms : publishedPlatforms,
+  const initialDiscordTarget = post.targets.find(
+    (target) => target.platform === "DISCORD",
   );
+  const isLocked = !isDraft;
+  const {
+    form,
+    title,
+    category,
+    isSponsored,
+    enabledPlatforms,
+    targetContents,
+    discordChannelKey,
+    setCategory,
+    setDiscordChannelKey,
+    setTargetContent,
+    setEnabledPlatform,
+  } = usePostEditorForm({
+    isLocked,
+    initialValues: {
+      title: post.title ?? "",
+      category: post.category,
+      isSponsored: post.isSponsored,
+      enabledPlatforms: isDraft ? initialEnabledPlatforms : publishedPlatforms,
+      targetContents: {
+        DISCORD: initialTargetContents.DISCORD ?? "",
+        TELEGRAM: initialTargetContents.TELEGRAM ?? "",
+      },
+      discordChannelKey: initialDiscordTarget?.channelKey ?? "announcements",
+    },
+  });
   const [selectedPlatform, setSelectedPlatform] = useState<ActivePlatform | null>(
     () =>
       (isDraft ? initialEnabledPlatforms[0] : publishedPlatforms[0]) ??
@@ -86,7 +111,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
       platform,
       evaluatePlatformLimits({
         platform,
-        text: targetContents[platform] ?? "",
+        text: targetContents?.[platform] ?? "",
         title,
         hasMedia,
       }),
@@ -95,7 +120,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
   const trimmedTitle = title.trim();
   const platformsToSave = isDraft ? enabledPlatforms : publishedPlatforms;
   const allTargetsValid = platformsToSave.every((platform) => {
-    const content = (targetContents[platform] ?? "").trim();
+    const content = (targetContents?.[platform] ?? "").trim();
     const limits = limitsByPlatform.get(platform);
     return content.length > 0 && limits?.isValid === true;
   });
@@ -163,9 +188,11 @@ export default function EditPostForm({ post }: EditPostFormProps) {
             id: post.id,
             title: trimmedTitle,
             category,
+          isSponsored,
             targets: enabledPlatforms.map((platform) => ({
               platform,
-              content: (targetContents[platform] ?? "").trim(),
+            content: (targetContents?.[platform] ?? "").trim(),
+            channelKey: platform === "DISCORD" ? discordChannelKey : "default",
             })),
             mediaUrls,
             intent,
@@ -174,10 +201,15 @@ export default function EditPostForm({ post }: EditPostFormProps) {
             id: post.id,
             title: trimmedTitle,
             category,
+            isSponsored,
             hasMedia,
             targets: publishedPlatforms.map((platform) => ({
               platform,
-              content: (targetContents[platform] ?? "").trim(),
+              content: (targetContents?.[platform] ?? "").trim(),
+              ...(platform === "DISCORD" &&
+              initialDiscordTarget?.channelKey !== undefined
+                ? { channelKey: initialDiscordTarget.channelKey }
+                : {}),
             })),
           });
 
@@ -208,11 +240,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
     isEnabled: boolean,
   ) => {
     if (!isDraft) return;
-    setEnabledPlatforms((current) =>
-      ACTIVE_PLATFORMS.filter((candidate) =>
-        candidate === platform ? isEnabled : current.includes(candidate),
-      ),
-    );
+    setEnabledPlatform(platform, isEnabled);
     if (isEnabled) {
       setSelectedPlatform(platform);
     } else if (selectedPlatform === platform) {
@@ -252,16 +280,18 @@ export default function EditPostForm({ post }: EditPostFormProps) {
         const remainingPlatforms = enabledPlatforms.filter(
           (candidate) => candidate !== platform,
         );
-        setEnabledPlatforms(remainingPlatforms);
+        form.setValue("enabledPlatforms", remainingPlatforms, {
+          shouldDirty: true,
+        });
         setSelectedPlatform((current) =>
           current === platform ? (remainingPlatforms[0] ?? null) : current,
         );
       }
-      setTargetContents((current) => {
-        const nextContents = { ...current };
-        delete nextContents[platform];
-        return nextContents;
-      });
+      if (isActivePlatform(platform)) {
+        form.setValue(`targetContents.${platform}`, "", {
+          shouldDirty: true,
+        });
+      }
       router.refresh();
     } catch {
       setError("Could not remove this platform. Check your connection and try again.");
@@ -330,8 +360,16 @@ export default function EditPostForm({ post }: EditPostFormProps) {
           <PostDetailsFields
             title={title}
             category={category}
-            onTitleChange={setTitle}
+            isSponsored={isSponsored}
+            onTitleChange={(nextTitle) => {
+              form.setValue("title", nextTitle, { shouldDirty: true });
+            }}
             onCategoryChange={setCategory}
+            onSponsoredChange={(nextValue) => {
+              form.setValue("isSponsored", nextValue, { shouldDirty: true });
+            }}
+            isLocked={isLocked}
+            isSubmitting={isBusy}
           />
 
           <div className="flex flex-col gap-3">
@@ -358,16 +396,21 @@ export default function EditPostForm({ post }: EditPostFormProps) {
               activePlatform={activePlatform}
               title={title}
               content={
-                activePlatform ? targetContents[activePlatform] ?? "" : ""
+                activePlatform ? targetContents?.[activePlatform] ?? "" : ""
               }
               limits={activeLimits}
               readOnly={!isActiveEditable}
               onContentChange={(platform, content) => {
-                setTargetContents((current) => ({
-                  ...current,
-                  [platform]: content,
-                }));
+                if (isActivePlatform(platform)) {
+                  setTargetContent(platform, content);
+                }
               }}
+              category={category}
+              isSponsored={isSponsored}
+              discordChannelKey={discordChannelKey}
+              onDiscordChannelChange={setDiscordChannelKey}
+              isLocked={isLocked}
+              isSubmitting={isBusy}
             />
             {!isDraft && hasUnsupportedPublishedTarget ? (
               <p className="text-sm text-warning">

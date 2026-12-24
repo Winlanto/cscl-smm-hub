@@ -3,21 +3,13 @@ import { discordAdapter } from "./discord";
 import type { PublishPayload, PublishResult } from "./types";
 
 vi.mock("@/config/env", () => ({
-  env: { DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/1/token" },
-}));
-
-vi.mock("@/config/platforms", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/config/platforms")>();
-  return {
-    ...actual,
-    getDiscordChannelByKey: (key: string) => {
-      const channel = actual.getDiscordChannelByKey(key);
-      return key === "announcements" && channel
-        ? { ...channel, archived: true }
-        : channel;
+  env: {
+    DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/1/token",
+    DISCORD_WEBHOOKS: {
+      announcements: "https://discord.com/api/webhooks/announcements/token",
     },
-  };
-});
+  },
+}));
 
 function createPayload(
   overrides: Partial<PublishPayload> = {},
@@ -79,6 +71,31 @@ describe("discordAdapter.publish", () => {
       }),
     );
   });
+  it("routes an active channel to DISCORD_WEBHOOKS and falls back when missing", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response('{"id":"msg-channel"}', { status: 200 }));
+
+    await discordAdapter.publish({
+      title: "Channel update",
+      text: "Hello",
+      mediaUrls: [],
+      channelKey: "announcements",
+    });
+    await discordAdapter.publish({
+      title: "Fallback update",
+      text: "Hello",
+      mediaUrls: [],
+      channelKey: "cs2-news",
+    });
+
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe(
+      "https://discord.com/api/webhooks/announcements/token?wait=true",
+    );
+    expect(fetchSpy.mock.calls[1]?.[0]).toBe(
+      "https://discord.com/api/webhooks/1/token?wait=true",
+    );
+  });
   it("returns structured failure on Discord 400 without throwing", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response('{"message":"Bad payload"}', { status: 400 }),
@@ -133,6 +150,17 @@ describe("discordAdapter.edit", () => {
       }),
     );
     expect(fetchSpy.mock.calls[0]?.[0]).not.toContain("wait=true");
+  });
+  it("routes edit to the configured channel webhook", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response('{"id":"msg-123"}', { status: 200 }));
+
+    await editDiscord("msg-123", createPayload({ channelKey: "announcements" }));
+
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe(
+      "https://discord.com/api/webhooks/announcements/token/messages/msg-123",
+    );
   });
 
   it("clears content for a banner-only edit", async () => {
@@ -206,7 +234,7 @@ describe("discordAdapter.edit", () => {
     {
       name: "archived channel",
       externalId: "msg-123",
-      payload: createPayload({ channelKey: "announcements" }),
+      payload: createPayload({ channelKey: "league-standings" }),
     },
   ])("rejects $name before calling fetch", async ({ externalId, payload }) => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -259,6 +287,17 @@ describe("discordAdapter.delete", () => {
       expect.objectContaining({ method: "DELETE" }),
     );
   });
+  it("routes delete to the configured channel webhook", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 204 }));
+
+    await deleteDiscord("msg-channel", "announcements");
+
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe(
+      "https://discord.com/api/webhooks/announcements/token/messages/msg-channel",
+    );
+  });
 
   it("treats 404 Not Found as an idempotent success", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -297,7 +336,7 @@ describe("discordAdapter.delete", () => {
     {
       name: "archived channel",
       externalId: "msg-123",
-      channelKey: "announcements",
+      channelKey: "league-standings",
     },
   ])("returns false for $name without calling fetch", async ({
     externalId,

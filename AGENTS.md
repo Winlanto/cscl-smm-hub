@@ -20,7 +20,7 @@ Single Source of Truth: `docs/ARCHITECTURE.md` (v2.7). Read relevant sections be
 - **Language:** TypeScript 5+ (`strict: true`, `noUncheckedIndexedAccess: true`, `noImplicitOverride: true`).
 - **Database & ORM:** MariaDB 11 / MySQL + Prisma 7 (`provider = "prisma-client"` -> `src/generated/prisma`, `datasource db { provider = "mysql" }`, `@prisma/adapter-mariadb` + `mariadb`, config in `prisma.config.ts`).
 - **Storage:** Cloudflare R2 via `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` (direct client `PUT`, signed `content-type` + `content-length`).
-- **Validation & Forms:** Zod v4 (`import { z } from "zod"`) + `react-hook-form`(planned Task 2.2 — not installed yet) (`useWatch`; 1:1 horizontal platform tabs without `useFieldArray` or "+" duplicate platform cards).
+- **Validation & Forms:** Zod v4 (`import { z } from "zod"`) + `react-hook-form` + `@hookform/resolvers` (`useWatch`; 1:1 horizontal platform tabs without `useFieldArray` or "+" duplicate platform cards).
 - **Styling:** Tailwind CSS v4 (`src/app/cscl.css` untouched + semantic `@theme inline` tokens in `src/app/globals.css`, dark-only CSCL palette, `Inter` + `Geist Mono`).
 - **Auth & Runtime (Stage 3):** CSCL `nginx` Identity-Aware Proxy (`X-Auth-*` headers + `X-Auth-Scopes` RBAC via `src/lib/auth.ts`, no Better Auth / `/login` / cookies) + `server.mjs` Unix Domain Socket (`APP_SOCKET`, `0660`).
 - **Testing:** Vitest 5 (`vitest.config.mts`, Node 24).

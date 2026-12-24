@@ -38,8 +38,12 @@ function resolveDiscordWebhookUrl(
       };
     }
   }
+  const rawWebhookUrl =
+    channelKey !== "default"
+      ? (env.DISCORD_WEBHOOKS?.[channelKey] ?? env.DISCORD_WEBHOOK_URL)
+      : env.DISCORD_WEBHOOK_URL;
   try {
-    return { ok: true, url: new URL(env.DISCORD_WEBHOOK_URL) };
+    return { ok: true, url: new URL(rawWebhookUrl) };
   } catch {
     return {
       ok: false,

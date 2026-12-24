@@ -25,6 +25,37 @@ const envSchema = z.object({
       /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/[^/\s]+\/[^/\s]+$/,
       "DISCORD_WEBHOOK_URL must be a valid Discord webhook URL",
     ),
+  DISCORD_WEBHOOKS: z
+    .string()
+    .trim()
+    .default("{}") // if the variable is empty, treat it as an empty JSON object
+    .transform((raw, ctx): unknown => {
+      const normalized = raw.length === 0 ? "{}" : raw;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(normalized);
+      } catch {
+        ctx.addIssue({
+          code: "custom",
+          message: "DISCORD_WEBHOOKS must be valid JSON",
+        });
+        return {};
+      }
+      return parsed;
+    })
+    // check that the parsed value is an object with string keys and string values
+    .pipe(
+      z.record(
+        z.string().min(1),
+        z
+          .string()
+          .trim()
+          .regex(
+            /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/[^/\s]+\/[^/\s]+$/,
+            "Each value in DISCORD_WEBHOOKS must be a valid Discord webhook URL",
+          ),
+      ),
+    ),
   TELEGRAM_BOT_TOKEN: z
     .string()
     .trim()

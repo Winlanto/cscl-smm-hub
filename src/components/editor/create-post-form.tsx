@@ -5,11 +5,12 @@ import { type FormEvent, useRef, useState } from "react";
 import {
   ACTIVE_PLATFORMS,
   evaluatePlatformLimits,
+  isActivePlatform,
 } from "@/config/platforms";
-import type { Platform } from "@/generated/prisma/enums";
 import { createPost, getPresignedUploadUrl } from "@/modules/posts/actions";
-import { POST_CATEGORIES, type SubmitIntent } from "@/modules/posts/schema";
+import type { SubmitIntent } from "@/modules/posts/schema";
 import { useBannerSelection } from "@/components/editor/use-banner-selection";
+import { usePostEditorForm } from "@/components/editor/use-post-editor-form";
 import PlatformEditorPane from "@/components/editor/platform-editor-pane";
 import PlatformTabsBar from "@/components/editor/platform-tabs-bar";
 import PostBannerField from "@/components/editor/post-banner-field";
@@ -19,15 +20,6 @@ import PostSubmitControls from "@/components/editor/post-submit-controls";
 export default function CreatePostForm() {
   const router = useRouter();
   const isSubmittingRef = useRef(false);
-  const [title, setTitle] = useState("");
-  const [category, setCategory] =
-    useState<(typeof POST_CATEGORIES)[number]>("ANNOUNCEMENTS");
-  const [targetContents, setTargetContents] = useState<
-    Partial<Record<Platform, string>>
-  >({});
-  const [enabledPlatforms, setEnabledPlatforms] = useState<
-    (typeof ACTIVE_PLATFORMS)[number][]
-  >(() => [...ACTIVE_PLATFORMS]);
   const [selectedPlatform, setSelectedPlatform] = useState<
     (typeof ACTIVE_PLATFORMS)[number] | null
   >(() => ACTIVE_PLATFORMS[0] ?? null);
@@ -37,6 +29,19 @@ export default function CreatePostForm() {
     null,
   );
   const [showPublishConfirmation, setShowPublishConfirmation] = useState(false);
+  const {
+    form,
+    title,
+    category,
+    isSponsored,
+    enabledPlatforms,
+    targetContents,
+    discordChannelKey,
+    setCategory,
+    setDiscordChannelKey,
+    setTargetContent,
+    setEnabledPlatform,
+  } = usePostEditorForm();
   const {
     file,
     previewUrl,
@@ -49,7 +54,7 @@ export default function CreatePostForm() {
       platform,
       evaluatePlatformLimits({
         platform,
-        text: targetContents[platform] ?? "",
+        text: targetContents?.[platform] ?? "",
         title,
         hasMedia: file !== null,
       }),
@@ -60,7 +65,7 @@ export default function CreatePostForm() {
     trimmedTitle.length > 0 &&
     trimmedTitle.length <= 100 &&
     enabledPlatforms.every((platform) => {
-      const content = targetContents[platform] ?? "";
+      const content = targetContents?.[platform] ?? "";
       const limits = limitsByPlatform.get(platform);
       return content.trim().length > 0 && limits?.isValid === true;
     });
@@ -72,7 +77,7 @@ export default function CreatePostForm() {
   const activeLimits = activePlatform
     ? evaluatePlatformLimits({
         platform: activePlatform,
-        text: targetContents[activePlatform] ?? "",
+        text: targetContents?.[activePlatform] ?? "",
         title,
         hasMedia: file !== null,
       })
@@ -115,9 +120,11 @@ export default function CreatePostForm() {
       const createResult = await createPost({
         title: trimmedTitle,
         category,
+        isSponsored,
         targets: enabledPlatforms.map((platform) => ({
           platform,
-          content: (targetContents[platform] ?? "").trim(),
+          content: (targetContents?.[platform] ?? "").trim(),
+          channelKey: platform === "DISCORD" ? discordChannelKey : "default",
         })),
         mediaUrls,
         intent,
@@ -153,7 +160,7 @@ export default function CreatePostForm() {
     const nextEnabledPlatforms = ACTIVE_PLATFORMS.filter((enabled) =>
       enabled === platform ? isEnabled : enabledPlatforms.includes(enabled),
     );
-    setEnabledPlatforms(nextEnabledPlatforms);
+    setEnabledPlatform(platform, isEnabled);
 
     if (isEnabled) {
       setSelectedPlatform(platform);
@@ -192,8 +199,15 @@ export default function CreatePostForm() {
         <PostDetailsFields
           title={title}
           category={category}
-          onTitleChange={setTitle}
+          isSponsored={isSponsored}
+          onTitleChange={(nextTitle) => {
+            form.setValue("title", nextTitle, { shouldDirty: true });
+          }}
           onCategoryChange={setCategory}
+          onSponsoredChange={(nextValue) => {
+            form.setValue("isSponsored", nextValue, { shouldDirty: true });
+          }}
+          isSubmitting={isSubmitting}
         />
 
         <div className="flex flex-col gap-3">
@@ -207,14 +221,18 @@ export default function CreatePostForm() {
           <PlatformEditorPane
             activePlatform={activePlatform}
             title={title}
-            content={activePlatform ? targetContents[activePlatform] ?? "" : ""}
+            content={activePlatform ? targetContents?.[activePlatform] ?? "" : ""}
             limits={activeLimits}
             onContentChange={(platform, content) => {
-              setTargetContents((current) => ({
-                ...current,
-                [platform]: content,
-              }));
+              if (isActivePlatform(platform)) {
+                setTargetContent(platform, content);
+              }
             }}
+            category={category}
+            isSponsored={isSponsored}
+            discordChannelKey={discordChannelKey}
+            onDiscordChannelChange={setDiscordChannelKey}
+            isSubmitting={isSubmitting}
           />
         </div>
 

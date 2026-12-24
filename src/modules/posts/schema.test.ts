@@ -54,6 +54,103 @@ describe("isAllowedR2MediaUrl", () => {
 describe("createPostSchema", () => {
   const schema = createPostSchema(TEST_R2_URL);
 
+  it("defaults isSponsored to false and Telegram channelKey to default", () => {
+    const parsed = schema.safeParse({
+      title: "Telegram update",
+      category: "ANNOUNCEMENTS",
+      targets: [{ platform: "TELEGRAM", content: "Hello" }],
+      mediaUrls: [],
+      intent: "draft",
+    });
+
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.isSponsored).toBe(false);
+      expect(parsed.data.targets[0]?.channelKey).toBe("default");
+    }
+  });
+
+  it("preserves isSponsored boolean handling", () => {
+    const parsed = schema.safeParse({
+      title: "Partner update",
+      category: "ANNOUNCEMENTS",
+      isSponsored: true,
+      targets: [],
+      mediaUrls: [],
+      intent: "draft",
+    });
+
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(parsed.data.isSponsored).toBe(true);
+  });
+
+  it("allows cross-category active Discord channels", () => {
+    expect(
+      schema.safeParse({
+        title: "Standings",
+        category: "STANDINGS",
+        targets: [
+          {
+            platform: "DISCORD",
+            content: "Table",
+            channelKey: "announcements",
+          },
+        ],
+        mediaUrls: [],
+        intent: "draft",
+      }).success,
+    ).toBe(true);
+    expect(
+      schema.safeParse({
+        title: "Partner",
+        category: "ANNOUNCEMENTS",
+        isSponsored: true,
+        targets: [
+          {
+            platform: "DISCORD",
+            content: "News",
+            channelKey: "esea-latest-news",
+          },
+        ],
+        mediaUrls: [],
+        intent: "draft",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects archived and unknown Discord channel keys", () => {
+    expect(
+      schema.safeParse({
+        title: "Archived",
+        category: "STANDINGS",
+        targets: [
+          {
+            platform: "DISCORD",
+            content: "Table",
+            channelKey: "league-standings",
+          },
+        ],
+        mediaUrls: [],
+        intent: "draft",
+      }).success,
+    ).toBe(false);
+    expect(
+      schema.safeParse({
+        title: "Unknown",
+        category: "ANNOUNCEMENTS",
+        targets: [
+          {
+            platform: "DISCORD",
+            content: "News",
+            channelKey: "unknown-channel",
+          },
+        ],
+        mediaUrls: [],
+        intent: "draft",
+      }).success,
+    ).toBe(false);
+  });
+
   it("accepts a draft with no targets", () => {
     const parsed = schema.safeParse({
       title: "  Season 7 Open  ",
@@ -87,7 +184,7 @@ describe("createPostSchema", () => {
     const parsed = schema.safeParse({
       title: "  Season 7 Open  ",
       category: "ANNOUNCEMENTS",
-      targets: [{ platform: "DISCORD", content: "  Registration is open  " }],
+      targets: [{ platform: "DISCORD", content: "  Registration is open  ", channelKey: "announcements" }],
       mediaUrls: [],
       intent: "publish",
     });
@@ -119,7 +216,7 @@ describe("createPostSchema", () => {
     const parsed = schema.safeParse({
       title: "Long Post",
       category: "ANNOUNCEMENTS",
-      targets: [{ platform: "DISCORD", content: "a".repeat(2000) }],
+      targets: [{ platform: "DISCORD", content: "a".repeat(2000), channelKey: "announcements" }],
       mediaUrls: [],
       intent: "draft",
     });
@@ -160,7 +257,7 @@ describe("createPostSchema", () => {
       schema.safeParse({
         title: "Week 2",
         category: "STANDINGS",
-        targets: [{ platform: "DISCORD", content: "Table" }],
+        targets: [{ platform: "DISCORD", content: "Table", channelKey: "announcements" }],
         mediaUrls: [VALID_PNG],
         intent: "draft",
       }).success,
@@ -169,7 +266,7 @@ describe("createPostSchema", () => {
       schema.safeParse({
         title: "Week 2",
         category: "STANDINGS",
-        targets: [{ platform: "DISCORD", content: "Table" }],
+        targets: [{ platform: "DISCORD", content: "Table", channelKey: "announcements" }],
         mediaUrls: [VALID_PNG, VALID_JPG],
         intent: "draft",
       }).success,
@@ -179,6 +276,37 @@ describe("createPostSchema", () => {
 
 describe("updateDraftPostSchema", () => {
   const schema = updateDraftPostSchema(TEST_R2_URL);
+
+  it("defaults isSponsored and rejects archived Discord channels", () => {
+    const sponsored = schema.safeParse({
+      id: VALID_UUID,
+      title: "Sponsored",
+      category: "ANNOUNCEMENTS",
+      isSponsored: true,
+      targets: [],
+      mediaUrls: [],
+      intent: "draft",
+    });
+    expect(sponsored.success).toBe(true);
+    if (sponsored.success) expect(sponsored.data.isSponsored).toBe(true);
+
+    expect(
+      schema.safeParse({
+        id: VALID_UUID,
+        title: "Archived",
+        category: "STANDINGS",
+        targets: [
+          {
+            platform: "DISCORD",
+            content: "Standings",
+            channelKey: "league-standings",
+          },
+        ],
+        mediaUrls: [],
+        intent: "draft",
+      }).success,
+    ).toBe(false);
+  });
 
   it("allows a draft with no targets", () => {
     // Arrange
@@ -226,7 +354,7 @@ describe("updateDraftPostSchema", () => {
       id: VALID_UUID,
       title: "Season 7 Open",
       category: "ANNOUNCEMENTS",
-      targets: [{ platform: "DISCORD", content: "Registration is open" }],
+      targets: [{ platform: "DISCORD", content: "Registration is open", channelKey: "announcements" }],
       mediaUrls: [],
       intent: "publish",
     };

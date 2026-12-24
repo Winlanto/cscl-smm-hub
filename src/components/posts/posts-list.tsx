@@ -5,15 +5,17 @@ import Link from "next/link";
 import {
   ACTIVE_PLATFORMS,
   PLATFORM_REGISTRY,
+  POST_CATEGORIES,
 } from "@/config/platforms";
-import { POST_CATEGORIES } from "@/modules/posts/schema";
 import type { PostWithTargets } from "@/modules/posts/actions";
 import StatusBadge, {
   PlatformStatusChip,
 } from "@/components/posts/status-badge";
 
 type StatusFilter = "ALL" | "DRAFT" | "PUBLISHED" | "ATTENTION";
-type CategoryFilter = (typeof POST_CATEGORIES)[number] | "ALL";
+type CategoryFilter =
+  | (typeof POST_CATEGORIES)[number]["key"]
+  | "ALL";
 type PlatformFilter = (typeof ACTIVE_PLATFORMS)[number] | "ALL";
 
 const createdAtFormatter = new Intl.DateTimeFormat("en", {
@@ -107,6 +109,7 @@ export default function PostsList({ posts }: PostsListProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("ALL");
   const [platformFilter, setPlatformFilter] = useState<PlatformFilter>("ALL");
+  const [sponsoredOnly, setSponsoredOnly] = useState(false);
   const [search, setSearch] = useState("");
 
   const statusCounts: Record<StatusFilter, number> = {
@@ -129,6 +132,7 @@ export default function PostsList({ posts }: PostsListProps) {
     const matchesPlatform =
       platformFilter === "ALL" ||
       post.targets.some((target) => target.platform === platformFilter);
+    const matchesSponsored = !sponsoredOnly || post.isSponsored;
     const matchesSearch =
       normalizedSearch.length === 0 ||
       (post.title ?? "").toLocaleLowerCase().includes(normalizedSearch) ||
@@ -137,19 +141,25 @@ export default function PostsList({ posts }: PostsListProps) {
       );
 
     return (
-      matchesStatus && matchesCategory && matchesPlatform && matchesSearch
+      matchesStatus &&
+      matchesCategory &&
+      matchesPlatform &&
+      matchesSponsored &&
+      matchesSearch
     );
   });
   const hasFilters =
     statusFilter !== "ALL" ||
     categoryFilter !== "ALL" ||
     platformFilter !== "ALL" ||
+    sponsoredOnly ||
     search.length > 0;
 
   const clearFilters = () => {
     setStatusFilter("ALL");
     setCategoryFilter("ALL");
     setPlatformFilter("ALL");
+    setSponsoredOnly(false);
     setSearch("");
   };
 
@@ -188,19 +198,34 @@ export default function PostsList({ posts }: PostsListProps) {
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 const category = POST_CATEGORIES.find(
-                  (candidate) => candidate === value,
+                  (candidate) => candidate.key === value,
                 );
-                setCategoryFilter(category ?? "ALL");
+                setCategoryFilter(category?.key ?? "ALL");
               }}
               className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground"
             >
               <option value="ALL">All categories</option>
               {POST_CATEGORIES.map((category) => (
-                <option key={category} value={category}>
-                  {category}
+                <option
+                  key={category.key}
+                  value={category.key}
+                  disabled={category.archived}
+                >
+                  {category.label}
+                  {category.archived ? " (archived)" : ""}
                 </option>
               ))}
             </select>
+          </label>
+
+          <label className="flex h-10 self-end items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={sponsoredOnly}
+              onChange={(event) => setSponsoredOnly(event.target.checked)}
+              className="h-4 w-4 accent-primary"
+            />
+            Sponsored
           </label>
 
           <label className="flex flex-col gap-1.5 text-xs font-medium text-muted">
@@ -337,8 +362,15 @@ export default function PostsList({ posts }: PostsListProps) {
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
                       <StatusBadge status={post.status} />
                       <span className="rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-                        {post.category}
+                        {POST_CATEGORIES.find(
+                          (category) => category.key === post.category,
+                        )?.label ?? post.category}
                       </span>
+                      {post.isSponsored ? (
+                        <span className="rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning">
+                          Sponsored
+                        </span>
+                      ) : null}
                       <time
                         dateTime={post.createdAt.toISOString()}
                         className="text-xs text-muted tabular-nums"
@@ -357,12 +389,21 @@ export default function PostsList({ posts }: PostsListProps) {
                         if (!target) return null;
 
                         return (
-                          <PlatformStatusChip
+                          <span
                             key={platform}
-                            label={PLATFORM_REGISTRY[platform].label}
-                            status={target.status}
-                            isDraft={post.status === "DRAFT"}
-                          />
+                            className="inline-flex items-center gap-1"
+                          >
+                            <PlatformStatusChip
+                              label={
+                                platform === "DISCORD" &&
+                                target.channelKey !== "default"
+                                  ? `${PLATFORM_REGISTRY[platform].label} #${target.channelKey}`
+                                  : PLATFORM_REGISTRY[platform].label
+                              }
+                              status={target.status}
+                              isDraft={post.status === "DRAFT"}
+                            />
+                          </span>
                         );
                       })}
                     </div>

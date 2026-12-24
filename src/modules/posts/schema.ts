@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { ACTIVE_PLATFORMS, evaluatePlatformLimits } from "@/config/platforms";
+import {
+  ACTIVE_PLATFORMS,
+  evaluatePlatformLimits,
+  isActiveDiscordChannelKey,
+  isActivePostCategory,
+} from "@/config/platforms";
 
 //r2 file name regex for images, must be a valid UUID and end with .png or .jpg
 const R2_IMAGE_FILENAME_REGEX =
@@ -26,7 +31,6 @@ export const POST_CATEGORIES = [
   "ANNOUNCEMENTS",
   "STANDINGS",
   "CS2_NEWS",
-  "SPONSOR",
 ] as const;
 
 export const postIdSchema = z.string().trim().min(1, "ID is required").max(191);
@@ -34,9 +38,23 @@ export const postIdSchema = z.string().trim().min(1, "ID is required").max(191);
 const postTargetInputSchema = z.object({
   platform: z.enum(ACTIVE_PLATFORMS),
   content: z.string().trim().min(1, "Content is required").max(5000),
+  channelKey: z
+    .string()
+    .trim()
+    .min(1, "Channel key is required")
+    .max(191)
+    .default("default"),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+});
+
+const editPublishedTargetInputSchema = z.object({
+  platform: z.enum(ACTIVE_PLATFORMS),
+  content: z.string().trim().min(1, "Content is required").max(5000),
+  channelKey: z.string().trim().min(1).max(191).optional(),
 });
 
 type PostTargetInput = z.infer<typeof postTargetInputSchema>;
+type TargetLimitCheckInput = Pick<PostTargetInput, "platform" | "content">;
 
 interface TargetValidationIssue {
   path: (string | number)[];
@@ -44,7 +62,7 @@ interface TargetValidationIssue {
 }
 
 function getTargetValidationIssues(
-  targets: readonly PostTargetInput[],
+  targets: readonly TargetLimitCheckInput[],
   title: string,
   hasMedia: boolean,
 ): TargetValidationIssue[] {
@@ -86,7 +104,7 @@ function getTargetValidationIssues(
 }
 
 function addTargetValidationIssues(
-  targets: readonly PostTargetInput[],
+  targets: readonly TargetLimitCheckInput[],
   title: string,
   hasMedia: boolean,
   ctx: z.RefinementCtx,
@@ -103,7 +121,10 @@ function addTargetValidationIssues(
 function createPostShape(r2PublicUrl: string) {
   return {
     title: z.string().trim().min(1, "Title is required").max(100),
-    category: z.enum(POST_CATEGORIES),
+    category: z
+      .enum(POST_CATEGORIES)
+      .refine(isActivePostCategory, "Selected category is archived"),
+    isSponsored: z.boolean().default(false),
     targets: z.array(postTargetInputSchema).max(ACTIVE_PLATFORMS.length),
     mediaUrls: z
       .array(
@@ -135,6 +156,19 @@ function addCreatePostValidationIssues(
       message: "At least one platform target is required to publish",
     });
   }
+
+  data.targets.forEach((target, index) => {
+    if (
+      target.platform === "DISCORD" &&
+      !isActiveDiscordChannelKey(target.channelKey)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["targets", index, "channelKey"],
+        message: "Select an active Discord channel",
+      });
+    }
+  });
 
   addTargetValidationIssues(
     data.targets,
@@ -179,9 +213,10 @@ export const editPublishedPostSchema = z
     id: postIdSchema,
     title: z.string().trim().min(1, "Title is required").max(100),
     category: z.enum(POST_CATEGORIES),
+    isSponsored: z.boolean().optional(),
     hasMedia: z.boolean(),
     targets: z
-      .array(postTargetInputSchema)
+      .array(editPublishedTargetInputSchema)
       .min(1, "At least one platform target is required")
       .max(ACTIVE_PLATFORMS.length),
   })

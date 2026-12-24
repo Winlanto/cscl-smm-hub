@@ -19,7 +19,6 @@ enum PostCategory {
   ANNOUNCEMENTS
   STANDINGS
   CS2_NEWS
-  SPONSOR
 }
 
 enum PostStatus {
@@ -36,13 +35,13 @@ enum TargetStatus {
 }
 
 model Post {
-  id        String       @id @default(cuid())
-  title     String?
-  category  PostCategory @default(ANNOUNCEMENTS)
-  mediaUrls Json
-  status    PostStatus   @default(DRAFT)
-
-  targets PostTarget[]
+  id          String       @id @default(cuid())
+  title       String?
+  category    PostCategory @default(ANNOUNCEMENTS)
+  mediaUrls   Json
+  status      PostStatus   @default(DRAFT)
+  isSponsored Boolean      @default(false)
+  targets     PostTarget[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -53,8 +52,10 @@ model PostTarget {
   postId String
   post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
 
-  platform Platform
-  content  String   @db.Text
+  platform   Platform
+  channelKey String   @default("default")
+  content    String   @db.Text
+  metadata   Json?
 
   status      TargetStatus @default(PENDING)
   externalId  String?

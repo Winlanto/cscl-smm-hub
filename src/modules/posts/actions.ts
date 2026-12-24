@@ -98,6 +98,16 @@ function toJsonValue(value: unknown): Prisma.InputJsonValue | null {
   return null;
 }
 
+// convert a Prisma.JsonValue to a Record<string, unknown> if it's an object, or return undefined otherwise. This is used to extract metadata from the database in a type-safe way.
+function toMetadataRecord(
+  value: Prisma.JsonValue | null,
+): Record<string, unknown> | undefined {
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    return { ...value };
+  }
+  return undefined;
+}
+
 // Define the schema for the upload request
 const uploadRequestSchema = z.object({
   contentType: z.enum(["image/png", "image/jpeg"]),
@@ -135,7 +145,7 @@ export async function getPresignedUploadUrl(input: {
   }
 }
 
-// Helper function to publish a post to its targets. It takes a post object with its targets and media URLs, attempts to publish to each target using the appropriate social adapter, and updates the database with the results. It returns an ActionResult indicating success or failure.
+// Helper function to publish a post to its targets. It iterates over the targets, uses the appropriate social adapter to publish the content, and updates the database with the results. It also handles partial successes and failures, ensuring that the post's status is updated accordingly.
 async function publishPostTargets(
   post: Pick<Post, "id" | "title"> & { targets: PostTarget[] },
   mediaUrls: string[],
@@ -143,12 +153,14 @@ async function publishPostTargets(
   const deliveryResults = await Promise.allSettled(
     post.targets.map(async (target) => {
       const adapter = getSocialAdapter(target.platform);
+      const metadata = toMetadataRecord(target.metadata);
       return adapter
         ? adapter.publish({
             title: post.title ?? undefined,
             text: target.content,
             mediaUrls,
-            channelKey: "default",
+            channelKey: target.channelKey,
+            ...(metadata !== undefined ? { metadata } : {}),
           })
         : {
             success: false,
@@ -229,23 +241,33 @@ export async function createPost(
     return { success: false, error: message };
   }
   try {
-    // Create the post in the database with the provided data, including title, category, media URLs, and targets. The status is set to "DRAFT" initially, and each target is created with a status of "PENDING".
+    // Create the post in the database with its targets and media URLs. The targets are created with a status of "PENDING" until they are published.
     const post = await db.post.create({
       data: {
         title: parsed.data.title,
         category: parsed.data.category,
+        isSponsored: parsed.data.isSponsored,
         mediaUrls: parsed.data.mediaUrls,
         status: "DRAFT",
         targets: {
-          create: parsed.data.targets.map((target) => ({
-            platform: target.platform,
-            content: target.content,
-            status: "PENDING",
-          })),
+          create: parsed.data.targets.map((target) => {
+            const metadata =
+              target.metadata !== undefined
+                ? toJsonValue(target.metadata)
+                : null;
+            return {
+              platform: target.platform,
+              channelKey: target.channelKey,
+              content: target.content,
+              ...(metadata !== null ? { metadata } : {}),
+              status: "PENDING",
+            };
+          }),
         },
       },
       include: { targets: true },
     });
+
     // If the intent is "draft", we simply return the post ID and revalidate the posts path.
     if (parsed.data.intent === "draft") {
       revalidatePath("/posts");
@@ -365,13 +387,22 @@ export async function updateDraftPost(
         data: {
           title: parsed.data.title,
           category: parsed.data.category,
+          isSponsored: parsed.data.isSponsored,
           mediaUrls: parsed.data.mediaUrls,
           targets: {
-            create: parsed.data.targets.map((target) => ({
-              platform: target.platform,
-              content: target.content,
-              status: "PENDING",
-            })),
+            create: parsed.data.targets.map((target) => {
+              const metadata =
+                target.metadata !== undefined
+                  ? toJsonValue(target.metadata)
+                  : null;
+              return {
+                platform: target.platform,
+                channelKey: target.channelKey,
+                content: target.content,
+                ...(metadata !== null ? { metadata } : {}),
+                status: "PENDING",
+              };
+            }),
           },
         },
         include: { targets: true },
@@ -428,7 +459,7 @@ export async function deletePost(
           };
         }
         const deleted = adapter?.delete
-          ? await adapter.delete(target.externalId, "default")
+          ? await adapter.delete(target.externalId, target.channelKey)
           : false;
         if (!deleted) {
           return {
@@ -480,7 +511,10 @@ export async function deletePostTarget(
           error: `No adapter found for platform ${target.platform}.`,
         };
       }
-      const deleted = await adapter?.delete?.(target.externalId, "default");
+      const deleted = await adapter?.delete?.(
+        target.externalId,
+        target.channelKey,
+      );
       if (!deleted) {
         return {
           success: false,
@@ -554,6 +588,12 @@ export async function editPublishedPost(
       const message = parsed.error.issues[0]?.message ?? "Invalid input data.";
       return { success: false, error: message };
     }
+    if (parsed.data.category !== post.category) {
+      return {
+        success: false,
+        error: "Category cannot be changed after publishing.",
+      };
+    }
     for (const existingTarget of post.targets) {
       if (
         existingTarget.status === "PUBLISHED" &&
@@ -582,6 +622,15 @@ export async function editPublishedPost(
           error: `Target ${item.platform} is not published and cannot be edited.`,
         };
       }
+      if (
+        item.channelKey !== undefined &&
+        item.channelKey !== existing.channelKey
+      ) {
+        return {
+          success: false,
+          error: `Channel for ${item.platform} cannot be changed after publishing.`,
+        };
+      }
       editTargets.push({
         target: existing,
         externalId: existing.externalId,
@@ -592,12 +641,14 @@ export async function editPublishedPost(
     const settledEdits = await Promise.allSettled(
       editTargets.map(async ({ target, externalId, content }) => {
         const adapter = getSocialAdapter(target.platform);
+        const metadata = toMetadataRecord(target.metadata); 
         return adapter?.editStrategy === "NATIVE_EDIT" && adapter.edit
           ? adapter.edit(externalId, {
               title: parsed.data.title,
               text: content,
               mediaUrls,
-              channelKey: "default",
+              channelKey: target.channelKey, 
+              ...(metadata !== undefined ? { metadata } : {}),
             })
           : {
               success: false,
@@ -643,7 +694,10 @@ export async function editPublishedPost(
               where: { id: post.id },
               data: {
                 title: parsed.data.title,
-                category: parsed.data.category,
+                
+                ...(parsed.data.isSponsored !== undefined
+                  ? { isSponsored: parsed.data.isSponsored }
+                  : {}),
               },
             }),
           ]

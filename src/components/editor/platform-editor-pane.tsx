@@ -1,7 +1,12 @@
 "use client";
 
 import { useRef } from "react";
-import { PLATFORM_REGISTRY } from "@/config/platforms";
+import {
+  DISCORD_CHANNELS,
+  getDiscordChannelByKey,
+  PLATFORM_REGISTRY,
+} from "@/config/platforms";
+import type { PostCategory } from "@/generated/prisma/enums";
 import type { Platform } from "@/generated/prisma/enums";
 import {
   getGhostHeader,
@@ -15,6 +20,12 @@ type PlatformEditorPaneProps = {
   limits: EditorPlatformLimits | undefined;
   onContentChange: (platform: Platform, content: string) => void;
   readOnly?: boolean;
+  category?: PostCategory;
+  isSponsored?: boolean;
+  discordChannelKey?: string;
+  onDiscordChannelChange?: (channelKey: string) => void;
+  isLocked?: boolean;
+  isSubmitting?: boolean;
 };
 
 export default function PlatformEditorPane({
@@ -24,6 +35,12 @@ export default function PlatformEditorPane({
   limits,
   onContentChange,
   readOnly = false,
+  category = "ANNOUNCEMENTS",
+  isSponsored = false,
+  discordChannelKey = "announcements",
+  onDiscordChannelChange,
+  isLocked = false,
+  isSubmitting = false,
 }: PlatformEditorPaneProps) {
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -42,12 +59,66 @@ export default function PlatformEditorPane({
   }
 
   const ghostHeader = getGhostHeader(activePlatform, title);
+  const selectedChannel = getDiscordChannelByKey(discordChannelKey);
+  const softWarning =
+    activePlatform === "DISCORD" && selectedChannel
+      ? selectedChannel.category !== category
+        ? `The ${category} post category differs from the ${selectedChannel.category} Discord channel category.`
+        : selectedChannel.isSponsored && !isSponsored
+          ? "This partner channel is selected, but the post is not marked as sponsored."
+          : null
+      : null;
+  const channelOptions = [
+    ...DISCORD_CHANNELS.filter((channel) => !channel.archived),
+    ...DISCORD_CHANNELS.filter((channel) => channel.archived),
+  ];
 
   return (
     <div
       id={`platform-editor-${activePlatform}`}
       className="flex min-w-0 flex-col"
     >
+      {activePlatform === "DISCORD" ? (
+        <div className="mb-3 flex flex-col gap-2">
+          <label
+            htmlFor="discord-channel-key"
+            className="text-sm font-medium text-foreground"
+          >
+            Discord Channel
+          </label>
+          <select
+            id="discord-channel-key"
+            name="discordChannelKey"
+            value={discordChannelKey}
+            disabled={isLocked || isSubmitting}
+            onChange={(event) => onDiscordChannelChange?.(event.target.value)}
+            className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {discordChannelKey === "default" ? (
+              <option value="default">Default channel</option>
+            ) : null}
+            {!DISCORD_CHANNELS.some((channel) => channel.key === discordChannelKey) &&
+            discordChannelKey !== "default" ? (
+              <option value={discordChannelKey}>{discordChannelKey}</option>
+            ) : null}
+            {channelOptions.map((channel) => (
+              <option
+                key={channel.key}
+                value={channel.key}
+                disabled={channel.archived}
+              >
+                {channel.label}
+                {channel.archived ? " (archived)" : ""}
+              </option>
+            ))}
+          </select>
+          {softWarning ? (
+            <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+              Soft Warning: {softWarning}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-x-2">
         <label
           htmlFor={`target-content-${activePlatform}`}

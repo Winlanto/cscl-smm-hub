@@ -69,46 +69,93 @@ export function isActivePlatform(
   return ACTIVE_PLATFORMS.some((active) => active === platform);
 }
 
+// Interface representing the configuration for a specific Discord category
+export interface PostCategoryConfig {
+  readonly key: PostCategory;
+  readonly label: string;
+  readonly archived: boolean;
+}
+
+// Registry of Discord category configurations, defining properties for each supported category
+export const POST_CATEGORY_REGISTRY = {
+  ANNOUNCEMENTS: {
+    key: "ANNOUNCEMENTS",
+    label: "Announcements",
+    archived: false,
+  },
+  STANDINGS: {
+    key: "STANDINGS",
+    label: "Standings",
+    archived: false,
+  },
+  CS2_NEWS: {
+    key: "CS2_NEWS",
+    label: "CS2 News",
+    archived: false,
+  },
+} as const satisfies Record<PostCategory, PostCategoryConfig>;
+
+export const POST_CATEGORIES = [
+  POST_CATEGORY_REGISTRY.ANNOUNCEMENTS,
+  POST_CATEGORY_REGISTRY.STANDINGS,
+  POST_CATEGORY_REGISTRY.CS2_NEWS,
+] as const satisfies readonly PostCategoryConfig[];
+
+// Function to check if a specific Discord category is active (not archived)
+export function isActivePostCategory(category: PostCategory): boolean {
+  return !POST_CATEGORIES.some((c) => c.key === category && c.archived);
+}
+
 // Interface representing the configuration for a specific Discord channel
 export interface DiscordChannelConfig {
   readonly key: string;
   readonly label: string;
   readonly category: PostCategory;
   readonly archived: boolean;
+  readonly isSponsored: boolean;
 }
 
 // Registry of Discord channel configurations, defining properties for each supported channel
 export const DISCORD_CHANNELS = [
+  // Main channels
   {
     key: "announcements",
     label: "#announcements",
     category: "ANNOUNCEMENTS",
     archived: false,
-  },
-  {
-    key: "league-standings",
-    label: "#league-standings",
-    category: "STANDINGS",
-    archived: false,
+    isSponsored: false,
   },
   {
     key: "cs2-news",
     label: "#cs2-news",
     category: "CS2_NEWS",
     archived: false,
+    isSponsored: false,
   },
+  // Partner channels
   {
     key: "esea-latest-news",
     label: "#esea-latest-news",
-    category: "SPONSOR",
+    category: "ANNOUNCEMENTS",
     archived: false,
+    isSponsored: true,
+  },
+  //archived channels
+  {
+    key: "league-standings",
+    label: "#league-standings",
+    category: "STANDINGS",
+    archived: true,
+    isSponsored: false,
   },
 ] as const satisfies readonly DiscordChannelConfig[];
 
 export type DiscordChannelEntry = (typeof DISCORD_CHANNELS)[number];
 export type DiscordChannelKey = DiscordChannelEntry["key"];
 
-// Function to retrieve active Discord channels based on the specified post category
+export const FALLBACK_DISCORD_CHANNEL_KEY: DiscordChannelKey = "announcements";
+
+// all active channels for a given category, or all active channels if no category is specified
 export function getActiveDiscordChannels(
   category?: PostCategory,
 ): DiscordChannelEntry[] {
@@ -119,19 +166,32 @@ export function getActiveDiscordChannels(
   );
 }
 
-// Function to retrieve the default Discord channel key for a given post category
+// Function to retrieve the default Discord channel key for a specific category, returning a fallback key if no active channel is found
 export function getDefaultDiscordChannelKey(
   category: PostCategory,
-): DiscordChannelKey | null {
-  const activeChannels = getActiveDiscordChannels(category);
-  return activeChannels.length === 1 ? (activeChannels[0]?.key ?? null) : null;
+): DiscordChannelKey {
+  const nativeActiveChannel = DISCORD_CHANNELS.find(
+    (channel) =>
+      !channel.archived &&
+      !channel.isSponsored &&
+      channel.category === category,
+  );
+  return nativeActiveChannel?.key ?? FALLBACK_DISCORD_CHANNEL_KEY;
 }
 
-// Function to retrieve a Discord channel configuration by its key
+// Function to retrieve a Discord channel by its key
 export function getDiscordChannelByKey(
   key: string,
 ): DiscordChannelEntry | undefined {
   return DISCORD_CHANNELS.find((channel) => channel.key === key);
+}
+
+// Function to check if a specific Discord channel key corresponds to an active (not archived) channel
+export function isActiveDiscordChannelKey(
+  key: string,
+): key is DiscordChannelKey {
+  const channel = getDiscordChannelByKey(key);
+  return channel !== undefined && !channel.archived;
 }
 
 // Function to format text for a specific platform, applying platform-specific formatting rules based on the platform type and provided title
@@ -146,7 +206,6 @@ export function formatPlatformText(
   if (platform === "SITE" || cleanTitle.length === 0) {
     return cleanText;
   }
-
   switch (platform) {
     case "DISCORD":
       return cleanText.length > 0
