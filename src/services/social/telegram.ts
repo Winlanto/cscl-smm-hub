@@ -1,7 +1,7 @@
 import { env } from "@/config/env";
 import { z } from "zod";
 
-import { evaluatePlatformLimits } from "@/config/platforms";
+import { evaluatePlatformLimits, PLATFORM_REGISTRY } from "@/config/platforms";
 import type {
   PublishPayload,
   PublishResult,
@@ -239,7 +239,7 @@ async function sendTelegramRequest(
 
 export const telegramAdapter: SocialPlatformAdapter = {
   platform: "TELEGRAM",
-  editStrategy: "NATIVE_EDIT",
+  editStrategy: PLATFORM_REGISTRY.TELEGRAM.editStrategy,
   async publish(payload: PublishPayload): Promise<PublishResult> {
     const request = buildTelegramRequest(payload);
     if (!request.ok) {

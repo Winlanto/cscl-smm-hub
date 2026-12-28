@@ -1,0 +1,339 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { editPublishedPost, unpublishPost } from "./actions";
+
+const mocks = vi.hoisted(() => ({
+  findUnique: vi.fn(),
+  postUpdate: vi.fn(),
+  targetUpdate: vi.fn(),
+  transaction: vi.fn(),
+  discordDelete: vi.fn(),
+  telegramDelete: vi.fn(),
+  discordEdit: vi.fn(),
+  twitterDelete: vi.fn(),
+  twitterPublish: vi.fn(),
+  getSocialAdapter: vi.fn(),
+  deleteImageFromR2: vi.fn(),
+  revalidatePath: vi.fn(),
+}));
+
+// X and FACEIT have no adapters yet, so they are enabled here to exercise REPLACE_ON_EDIT
+vi.mock("@/config/platforms", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/config/platforms")>()),
+  ACTIVE_PLATFORMS: ["DISCORD", "TELEGRAM", "TWITTER", "FACEIT"],
+}));
+vi.mock("@/config/env", () => ({
+  env: { R2_PUBLIC_URL: "https://cdn.cscl.gg" },
+}));
+vi.mock("@/lib/db", () => ({
+  db: {
+    post: { findUnique: mocks.findUnique, update: mocks.postUpdate },
+    postTarget: { update: mocks.targetUpdate },
+    $transaction: mocks.transaction,
+  },
+}));
+vi.mock("@/services/social", () => ({
+  getSocialAdapter: mocks.getSocialAdapter,
+}));
+vi.mock("@/services/storage/r2", () => ({
+  uploadImageToR2: vi.fn(),
+  deleteImageFromR2: mocks.deleteImageFromR2,
+  extractR2ImageKey: vi.fn(),
+}));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+
+const RESET_DATA = { status: "PENDING", externalId: null, publishedAt: null };
+
+function createPost(status = "PUBLISHED") {
+  return {
+    id: "post-1",
+    status,
+    mediaUrls: ["https://cdn.cscl.gg/images/banner.png"],
+    targets: [
+      {
+        id: "target-discord",
+        platform: "DISCORD",
+        channelKey: "announcements",
+        externalId: "discord-1",
+      },
+      {
+        id: "target-telegram",
+        platform: "TELEGRAM",
+        channelKey: "default",
+        externalId: "42",
+      },
+    ],
+  };
+}
+
+function expectPostStatus(status: "DRAFT" | "PARTIAL") {
+  expect(mocks.postUpdate).toHaveBeenCalledWith({
+    where: { id: "post-1" },
+    data: { status },
+  });
+}
+
+describe("unpublishPost", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.findUnique.mockResolvedValue(createPost());
+    mocks.transaction.mockResolvedValue([]);
+    mocks.discordDelete.mockResolvedValue(true);
+    mocks.telegramDelete.mockResolvedValue(true);
+    mocks.getSocialAdapter.mockImplementation((platform: string) => ({
+      delete:
+        platform === "DISCORD" ? mocks.discordDelete : mocks.telegramDelete,
+    }));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("deletes external messages and returns the post to DRAFT", async () => {
+    const result = await unpublishPost("post-1");
+
+    expect(result).toEqual({ success: true, data: { id: "post-1" } });
+    expect(mocks.discordDelete).toHaveBeenCalledWith(
+      "discord-1",
+      "announcements",
+    );
+    expect(mocks.telegramDelete).toHaveBeenCalledWith("42", "default");
+    expect(mocks.targetUpdate).toHaveBeenCalledTimes(2);
+    expect(mocks.targetUpdate).toHaveBeenCalledWith({
+      where: { id: "target-discord" },
+      data: RESET_DATA,
+    });
+    expectPostStatus("DRAFT");
+    expect(mocks.deleteImageFromR2).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/posts/post-1");
+  });
+
+  it.each([
+    {
+      name: "the adapter returns false",
+      fail: () => mocks.telegramDelete.mockResolvedValue(false),
+    },
+    {
+      name: "the adapter throws",
+      fail: () => mocks.telegramDelete.mockRejectedValue(new Error("offline")),
+    },
+    {
+      name: "no adapter exists",
+      fail: () =>
+        mocks.getSocialAdapter.mockImplementation((platform: string) =>
+          platform === "DISCORD" ? { delete: mocks.discordDelete } : null,
+        ),
+    },
+  ])("keeps the externalId and sets PARTIAL when $name", async ({ fail }) => {
+    fail();
+
+    const result = await unpublishPost("post-1");
+
+    expect(result).toEqual({
+      success: false,
+      error:
+        "Could not delete from TELEGRAM. The post is now PARTIAL; try again.",
+    });
+    expect(mocks.targetUpdate).toHaveBeenCalledTimes(1);
+    expect(mocks.targetUpdate).toHaveBeenCalledWith({
+      where: { id: "target-discord" },
+      data: RESET_DATA,
+    });
+    expectPostStatus("PARTIAL");
+  });
+
+  it.each([
+    { name: "a blank ID", id: " ", post: createPost() },
+    { name: "a missing post", id: "post-1", post: null },
+    { name: "a draft post", id: "post-1", post: createPost("DRAFT") },
+  ])("rejects $name without external calls", async ({ id, post }) => {
+    mocks.findUnique.mockResolvedValue(post);
+
+    const result = await unpublishPost(id);
+
+    expect(result.success).toBe(false);
+    expect(mocks.discordDelete).not.toHaveBeenCalled();
+    expect(mocks.telegramDelete).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("returns a safe error when saving the result fails", async () => {
+    mocks.transaction.mockRejectedValue(new Error("P2002 internal detail"));
+
+    const result = await unpublishPost("post-1");
+
+    expect(result).toEqual({
+      success: false,
+      error:
+        "Failed to save the unpublish result. Run Unpublish to Draft again.",
+    });
+    expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe("editPublishedPost", () => {
+  const published = (platform: string, externalId: string) => ({
+    id: `target-${platform}`,
+    platform,
+    channelKey: "default",
+    content: "old",
+    metadata: null,
+    status: "PUBLISHED",
+    externalId,
+  });
+
+  const edit = (recreate?: boolean, twitterContent = "new tweet") =>
+    editPublishedPost({
+      id: "post-1",
+      title: "Title",
+      category: "ANNOUNCEMENTS",
+      isSponsored: true,
+      hasMedia: false,
+      targets: [
+        { platform: "DISCORD", content: "new discord" },
+        {
+          // @ts-expect-error TWITTER is mocked as active; it has no adapter yet
+          platform: "TWITTER",
+          content: twitterContent,
+          ...(recreate === undefined ? {} : { recreate }),
+        },
+      ],
+    });
+
+  const twitterWrite = () =>
+    mocks.targetUpdate.mock.calls.find(
+      ([args]) => args.where.id === "target-TWITTER",
+    )?.[0].data;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.findUnique.mockResolvedValue({
+      id: "post-1",
+      status: "PUBLISHED",
+      category: "ANNOUNCEMENTS",
+      mediaUrls: [],
+      targets: [
+        published("DISCORD", "discord-1"),
+        published("TWITTER", "tweet-1"),
+      ],
+    });
+    mocks.discordEdit.mockResolvedValue({ success: true });
+    mocks.twitterDelete.mockResolvedValue(true);
+    mocks.twitterPublish.mockResolvedValue({
+      success: true,
+      externalId: "tweet-2",
+    });
+    mocks.getSocialAdapter.mockImplementation((platform: string) =>
+      platform === "DISCORD"
+        ? { editStrategy: "NATIVE_EDIT", edit: mocks.discordEdit }
+        : {
+            editStrategy: "REPLACE_ON_EDIT",
+            delete: mocks.twitterDelete,
+            publish: mocks.twitterPublish,
+          },
+    );
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([undefined, false])(
+    "leaves a REPLACE_ON_EDIT target untouched when recreate is %s",
+    async (recreate) => {
+      const result = await edit(recreate, "x".repeat(400));
+
+      expect(result.success).toBe(true);
+      expect(mocks.discordEdit).toHaveBeenCalledWith(
+        "discord-1",
+        expect.objectContaining({ text: "new discord" }),
+      );
+      expect(mocks.twitterDelete).not.toHaveBeenCalled();
+      expect(mocks.twitterPublish).not.toHaveBeenCalled();
+      expect(twitterWrite()).toBeUndefined();
+    },
+  );
+
+  it("deletes, republishes and saves the new externalId", async () => {
+    const result = await edit(true);
+
+    expect(result.success).toBe(true);
+    expect(mocks.twitterDelete).toHaveBeenCalledWith("tweet-1", "default");
+    expect(mocks.twitterDelete).toHaveBeenCalledBefore(mocks.twitterPublish);
+    expect(twitterWrite()).toMatchObject({
+      content: "new tweet",
+      externalId: "tweet-2",
+      publishedAt: expect.any(Date),
+    });
+  });
+
+  it("does not republish when the delete fails", async () => {
+    mocks.twitterDelete.mockResolvedValue(false);
+
+    const result = await edit(true);
+
+    expect(result.success).toBe(false);
+    expect(mocks.twitterPublish).not.toHaveBeenCalled();
+    expect(twitterWrite()).not.toHaveProperty("externalId");
+    expect(twitterWrite()).not.toHaveProperty("content");
+  });
+
+  it.each([
+    {
+      name: "returns a failure",
+      fail: () =>
+        mocks.twitterPublish.mockResolvedValue({
+          success: false,
+          errorMessage: "quota",
+        }),
+    },
+    {
+      name: "throws",
+      fail: () => mocks.twitterPublish.mockRejectedValue(new Error("offline")),
+    },
+  ])("marks the target FAILED when republishing $name", async ({ fail }) => {
+    fail();
+
+    const result = await edit(true);
+
+    expect(result.success).toBe(false);
+    expect(twitterWrite()).toMatchObject({
+      status: "FAILED",
+      externalId: null,
+      publishedAt: null,
+    });
+    expect(mocks.postUpdate).toHaveBeenCalledWith({
+      where: { id: "post-1" },
+      data: { title: "Title", isSponsored: true, status: "PARTIAL" },
+    });
+  });
+
+  it("saves the envelope when every target is skipped", async () => {
+    mocks.findUnique.mockResolvedValue({
+      id: "post-1",
+      status: "PUBLISHED",
+      category: "ANNOUNCEMENTS",
+      mediaUrls: [],
+      targets: [published("TWITTER", "tweet-1")],
+    });
+
+    const result = await editPublishedPost({
+      id: "post-1",
+      title: "Title",
+      category: "ANNOUNCEMENTS",
+      isSponsored: true,
+      hasMedia: false,
+      // @ts-expect-error TWITTER is mocked as active; it has no adapter yet
+      targets: [{ platform: "TWITTER", content: "old" }],
+    });
+
+    expect(result.success).toBe(true);
+    expect(mocks.targetUpdate).not.toHaveBeenCalled();
+    expect(mocks.postUpdate).toHaveBeenCalledWith({
+      where: { id: "post-1" },
+      data: { title: "Title", isSponsored: true },
+    });
+  });
+});

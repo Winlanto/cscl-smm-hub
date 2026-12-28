@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   ACTIVE_PLATFORMS,
   evaluatePlatformLimits,
+  getEditStrategy,
   isActiveDiscordChannelKey,
   isActivePostCategory,
 } from "@/config/platforms";
@@ -51,10 +52,14 @@ const editPublishedTargetInputSchema = z.object({
   platform: z.enum(ACTIVE_PLATFORMS),
   content: z.string().trim().min(1, "Content is required").max(5000),
   channelKey: z.string().trim().min(1).max(191).optional(),
+  // Only read for REPLACE_ON_EDIT platforms: delete the published post and publish it again
+  recreate: z.boolean().default(false),
 });
 
 type PostTargetInput = z.infer<typeof postTargetInputSchema>;
-type TargetLimitCheckInput = Pick<PostTargetInput, "platform" | "content">;
+type TargetLimitCheckInput = Pick<PostTargetInput, "platform" | "content"> & {
+  recreate?: boolean;
+};
 
 interface TargetValidationIssue {
   path: (string | number)[];
@@ -77,6 +82,14 @@ function getTargetValidationIssues(
       });
     }
     seen.add(target.platform);
+
+    // A published REPLACE_ON_EDIT target that is not recreated is never sent, so its limits are not checked
+    if (
+      target.recreate === false &&
+      getEditStrategy(target.platform) === "REPLACE_ON_EDIT"
+    ) {
+      return;
+    }
 
     const limits = evaluatePlatformLimits({
       platform: target.platform,

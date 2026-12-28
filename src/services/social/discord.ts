@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   evaluatePlatformLimits,
   getDiscordChannelByKey,
+  PLATFORM_REGISTRY,
 } from "@/config/platforms";
 import type {
   PublishPayload,
@@ -133,7 +134,7 @@ async function sendDiscordMessage(
 // DiscordAdapter implements the SocialPlatformAdapter interface for the Discord platform. It provides methods to publish, edit, and delete posts on Discord using webhooks.
 export const discordAdapter: SocialPlatformAdapter = {
   platform: "DISCORD",
-  editStrategy: "NATIVE_EDIT",
+  editStrategy: PLATFORM_REGISTRY.DISCORD.editStrategy,
   // The publish method sends a post to Discord using the resolved webhook URL. It evaluates the content against Discord's character limits and returns a result indicating success or failure, along with any relevant error messages.
   async publish(payload: PublishPayload): Promise<PublishResult> {
     const webhook = resolveDiscordWebhookUrl(payload.channelKey);

@@ -3,6 +3,7 @@ import {
   DISCORD_CHANNELS,
   getDefaultDiscordChannelKey,
   getDiscordChannelByKey,
+  getEditStrategy,
   isActiveDiscordChannelKey,
   POST_CATEGORIES,
 } from "./platforms";
@@ -30,6 +31,14 @@ describe("Task 2.2 post and Discord registries", () => {
     expect(getDefaultDiscordChannelKey("ANNOUNCEMENTS")).toBe("announcements");
     expect(getDefaultDiscordChannelKey("CS2_NEWS")).toBe("cs2-news");
     expect(getDefaultDiscordChannelKey("STANDINGS")).toBe("announcements");
+  });
+
+  it("recreates posts only on X and FACEIT", () => {
+    expect(getEditStrategy("TWITTER")).toBe("REPLACE_ON_EDIT");
+    expect(getEditStrategy("FACEIT")).toBe("REPLACE_ON_EDIT");
+    expect(getEditStrategy("DISCORD")).toBe("NATIVE_EDIT");
+    expect(getEditStrategy("TELEGRAM")).toBe("NATIVE_EDIT");
+    expect(getEditStrategy("SITE")).toBe("NATIVE_EDIT");
   });
 
   it("rejects archived and unknown Discord channel keys", () => {

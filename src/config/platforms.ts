@@ -1,6 +1,7 @@
 // This file defines the configuration for different platforms and their associated properties, such as character limits, markdown support, and channel configurations for Discord. It also provides utility functions to check if a platform is active and to retrieve platform configurations.
 
 import type { Platform, PostCategory } from "@/generated/prisma/enums";
+import type { EditStrategy } from "@/services/social/types";
 
 // Interface representing the configuration for a specific platform
 export interface PlatformConfig {
@@ -10,6 +11,7 @@ export interface PlatformConfig {
   readonly maxCharsWithMedia: number;
   readonly maxLines: number | null;
   readonly supportsMarkdown: boolean;
+  readonly editStrategy: EditStrategy;
 }
 
 // Registry of platform configurations, defining properties for each supported platform
@@ -21,6 +23,7 @@ export const PLATFORM_REGISTRY = {
     maxCharsWithMedia: 2000,
     maxLines: null,
     supportsMarkdown: true,
+    editStrategy: "NATIVE_EDIT",
   },
   TELEGRAM: {
     id: "TELEGRAM",
@@ -29,6 +32,7 @@ export const PLATFORM_REGISTRY = {
     maxCharsWithMedia: 1024,
     maxLines: null,
     supportsMarkdown: true,
+    editStrategy: "NATIVE_EDIT",
   },
   TWITTER: {
     id: "TWITTER",
@@ -37,6 +41,8 @@ export const PLATFORM_REGISTRY = {
     maxCharsWithMedia: 280,
     maxLines: null,
     supportsMarkdown: false,
+    // Free X API tier cannot edit tweets, so an edit deletes and reposts
+    editStrategy: "REPLACE_ON_EDIT",
   },
   FACEIT: {
     id: "FACEIT",
@@ -45,6 +51,7 @@ export const PLATFORM_REGISTRY = {
     maxCharsWithMedia: 340,
     maxLines: 3,
     supportsMarkdown: true,
+    editStrategy: "REPLACE_ON_EDIT",
   },
   SITE: {
     id: "SITE",
@@ -53,6 +60,7 @@ export const PLATFORM_REGISTRY = {
     maxCharsWithMedia: 2000,
     maxLines: null,
     supportsMarkdown: true,
+    editStrategy: "NATIVE_EDIT",
   },
 } as const satisfies Record<Platform, PlatformConfig>;
 
@@ -67,6 +75,11 @@ export function isActivePlatform(
   platform: Platform,
 ): platform is ActivePlatform {
   return ACTIVE_PLATFORMS.some((active) => active === platform);
+}
+
+// Function to retrieve how a published post is edited on a platform: in place (NATIVE_EDIT) or by deleting and reposting (REPLACE_ON_EDIT)
+export function getEditStrategy(platform: Platform): EditStrategy {
+  return PLATFORM_REGISTRY[platform].editStrategy;
 }
 
 // Interface representing the configuration for a specific Discord category

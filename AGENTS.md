@@ -12,7 +12,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # CSCL SMM Hub — AI Engineering Rules
 
-Single Source of Truth: `docs/ARCHITECTURE.md` (v2.7). Read relevant sections before modifying code; never invent technologies outside the approved Zero-Bloat stack.
+Single Source of Truth: `docs/ARCHITECTURE.md` (v2.10). Read relevant sections before modifying code; never invent technologies outside the approved Zero-Bloat stack.
 
 ## 1. Approved Stack (2026)
 
@@ -44,8 +44,9 @@ Single Source of Truth: `docs/ARCHITECTURE.md` (v2.7). Read relevant sections be
 
 ## 3. Directory Ownership & Operational Boundaries
 
-- **Agent-Delegated Zone:** `src/components/**`, route UI under `src/app/(dashboard)/**`, form/tab wiring, and routine Zod DTOs following approved contracts.
-- **Manual Critical Core (DO NOT edit unless explicitly instructed in the prompt):** `prisma/**`, `src/lib/**`, `server.mjs`, `src/services/**`, `src/modules/scheduler/**`, `.github/workflows/**`, and `.env*`.
+- **Agent Zone:** `src/components/**`, route UI under `src/app/**`, form/tab wiring, Zod DTOs, and the server core: `prisma/**`, `src/lib/**`, `src/services/**`, `src/modules/**` (including `actions.ts` and `scheduler/**`), and `server.mjs`.
+- **Off-Limits:** Never read or edit `.env` or `.env.*` (the sanitized `.env.example` is the only exception). Never hand-edit `src/generated/**`.
+- **Manual Only (DO NOT edit unless explicitly instructed in the prompt):** `.github/workflows/**`.
 - **Zero Unauthorized Packages:** Never run `npm install` or add dependencies unless explicitly requested by the user.
 - **Secrets Hygiene:** Never read, print, or commit `.env` values. Only `.env.example` may be tracked with sanitized placeholders.
 
@@ -61,31 +62,25 @@ npm test
 
 ## 5. Builder Permissions & Test Scope
 
-- Builder may implement or extend standard Zod v4 schemas and DTOs when following
+- Builder may implement or extend Zod v4 schemas and DTOs when following
   the established patterns in `src/modules/posts/schema.ts`.
-- Builder may implement or extend unit-test boilerplate and mocks when following
+- Builder may implement or extend unit tests and mocks when following
   the established patterns in `src/services/social/discord.test.ts`.
-- These permissions cover schemas, DTOs, test setup, fixtures, and mocks only;
-  they do not authorize changes to protected implementation boundaries below.
 - Do not add a competing validation library, test framework, or dependency.
 
-## 6. Manual-Only Critical Boundaries
+## 6. Server Core Changes
 
-- Do not edit `prisma/**`, `src/lib/**`, or `server.mjs` without an explicit
-  request naming that specific change.
-- Do not edit `src/services/**` adapter or storage implementation logic without
-  an explicit request naming that specific change.
-- Do not edit `src/modules/posts/actions.ts` or `src/modules/scheduler/**`
-  without an explicit request naming that specific change.
-- Also keep `.github/workflows/**` and `.env*` manual-only; never read `.env`.
-- Test-only boilerplate, fixtures, and mocks may follow the permission above,
-  but must not alter protected adapter or storage implementation logic.
+- Server core edits are allowed when the requested task needs them; keep them
+  scoped to that task and cover changed behavior with Vitest.
+- Preserve the invariants in section 2 and the adapter contract in
+  `src/services/social/types.ts`.
+- Schema changes go through a Prisma migration; never rewrite an applied one.
 
 ## 7. Documentation & Scope
 
 - Keep changes limited to the requested files and behavior; preserve unrelated
   working code and existing documentation sections.
-- Treat `docs/ARCHITECTURE.md` v2.7 as the source of truth when project details
+- Treat `docs/ARCHITECTURE.md` v2.10 as the source of truth when project details
   differ elsewhere.
 - Never add packages unless explicitly requested.
 

@@ -3,6 +3,7 @@ import type { SubmitIntent } from "@/modules/posts/schema";
 type PostSubmitControlsProps = {
   canSaveDraft: boolean;
   canPublish: boolean;
+  hasBanner: boolean;
   isSubmitting: boolean;
   submittingIntent: SubmitIntent | null;
   showPublishConfirmation: boolean;
@@ -13,6 +14,7 @@ type PostSubmitControlsProps = {
 export default function PostSubmitControls({
   canSaveDraft,
   canPublish,
+  hasBanner,
   isSubmitting,
   submittingIntent,
   showPublishConfirmation,
@@ -60,6 +62,12 @@ export default function PostSubmitControls({
             <p className="mt-2 text-sm text-muted">
               This will immediately send the post to every enabled platform.
             </p>
+            {/* Text-only posts are valid, but a forgotten banner is easy to miss: warn without adding a step. */}
+            {!hasBanner ? (
+              <p className="mt-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+                No banner attached — publish text-only?
+              </p>
+            ) : null}
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"

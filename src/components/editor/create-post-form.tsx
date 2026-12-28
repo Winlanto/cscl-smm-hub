@@ -252,6 +252,7 @@ export default function CreatePostForm() {
         <PostSubmitControls
           canSaveDraft={canSaveDraft}
           canPublish={canPublish}
+          hasBanner={file !== null}
           isSubmitting={isSubmitting}
           submittingIntent={submittingIntent}
           showPublishConfirmation={showPublishConfirmation}

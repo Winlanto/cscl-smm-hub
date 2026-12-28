@@ -29,7 +29,11 @@ import type {
   PostTarget,
   Prisma,
 } from "@/generated/prisma/client";
-import type { PublishResult } from "@/services/social/types";
+import type {
+  PublishPayload,
+  PublishResult,
+  SocialPlatformAdapter,
+} from "@/services/social/types";
 
 // Define the type for the result of an action
 export type ActionResult<T> =
@@ -549,7 +553,120 @@ export async function deletePostTarget(
   }
 }
 
-// Action to edit a published post. It validates the input, checks if the post exists and is published, and attempts to edit the content of each target using the appropriate social adapters. It returns an ActionResult indicating success or failure.
+// Action to unpublish a post: removes its messages from the platforms but keeps the post, tab copy and R2 banner as a draft. A target whose delete fails keeps its externalId so the action can be retried.
+export async function unpublishPost(
+  id: string,
+): Promise<ActionResult<{ id: string }>> {
+  const parsedId = postIdSchema.safeParse(id);
+  if (!parsedId.success) {
+    return { success: false, error: "Invalid post ID." };
+  }
+  try {
+    const post = await db.post.findUnique({
+      where: { id: parsedId.data },
+      include: { targets: true },
+    });
+    if (!post) {
+      return { success: false, error: "Post not found." };
+    }
+    if (post.status === "DRAFT") {
+      return { success: false, error: "Post is already a draft." };
+    }
+
+    const deletions = await Promise.allSettled(
+      post.targets.map(async (target) => {
+        if (target.externalId === null) return true;
+        const adapter = getSocialAdapter(target.platform);
+        if (!adapter?.delete) return false;
+        return adapter.delete(target.externalId, target.channelKey);
+      }),
+    );
+    const outcomes = post.targets.map((target, index) => {
+      const settled = deletions[index];
+      return {
+        target,
+        removed: settled?.status === "fulfilled" && settled.value,
+      };
+    });
+    const removed = outcomes.filter((o) => o.removed);
+    const failed = outcomes.filter((o) => !o.removed);
+
+    try {
+      await db.$transaction([
+        ...removed.map(({ target }) =>
+          db.postTarget.update({
+            where: { id: target.id },
+            data: { status: "PENDING", externalId: null, publishedAt: null },
+          }),
+        ),
+        db.post.update({
+          where: { id: post.id },
+          data: { status: failed.length === 0 ? "DRAFT" : "PARTIAL" },
+        }),
+      ]);
+    } catch (error) {
+      console.error("Post persistence reconciliation required:", {
+        postId: post.id,
+        removed: removed.map(({ target }) => ({
+          platform: target.platform,
+          externalId: target.externalId,
+        })),
+        error,
+      });
+      return {
+        success: false,
+        error:
+          "Failed to save the unpublish result. Run Unpublish to Draft again.",
+      };
+    }
+
+    revalidatePath("/");
+    revalidatePath("/posts");
+    revalidatePath(`/posts/${post.id}`);
+
+    if (failed.length > 0) {
+      const platforms = failed.map(({ target }) => target.platform).join(", ");
+      return {
+        success: false,
+        error: `Could not delete from ${platforms}. The post is now PARTIAL; try again.`,
+      };
+    }
+    return { success: true, data: { id: post.id } };
+  } catch (error) {
+    console.error("Failed to unpublish post:", error);
+    return { success: false, error: "Failed to unpublish post." };
+  }
+}
+
+// Helper function to recreate a published message: deletes it, then publishes the new copy. `removed` is true when the old message is gone and no new one replaced it.
+async function replacePublishedMessage(
+  adapter: SocialPlatformAdapter,
+  externalId: string,
+  payload: PublishPayload,
+): Promise<{ result: PublishResult; removed: boolean }> {
+  const deleted = await adapter.delete?.(externalId, payload.channelKey);
+  if (!deleted) {
+    return {
+      result: {
+        success: false,
+        errorMessage: "Could not delete the old post, so it was not recreated.",
+      },
+      removed: false,
+    };
+  }
+  try {
+    const result = await adapter.publish(payload);
+    return { result, removed: !result.success };
+  } catch (error) {
+    console.error("Failed to republish after delete:", error);
+    return {
+      result: { success: false, errorMessage: "Unexpected publish error." },
+      removed: true,
+    };
+  }
+}
+
+// Action to edit a published post. NATIVE_EDIT targets are updated in place. REPLACE_ON_EDIT targets are deleted and republished only when `recreate` is set, and are otherwise left untouched. It returns an ActionResult indicating success or failure.
 export async function editPublishedPost(
   input: EditPublishedPostInput,
 ): Promise<ActionResult<{ id: string }>> {
@@ -609,6 +726,7 @@ export async function editPublishedPost(
       target: PostTarget;
       externalId: string;
       content: string;
+      recreate: boolean;
     }> = [];
     for (const item of parsed.data.targets) {
       const existing = post.targets.find((t) => t.platform === item.platform);
@@ -631,7 +749,16 @@ export async function editPublishedPost(
           error: `Channel for ${item.platform} cannot be changed after publishing.`,
         };
       }
+      // Unchecked "Recreate post": no API call and the saved copy stays as published
+      if (
+        getSocialAdapter(existing.platform)?.editStrategy ===
+          "REPLACE_ON_EDIT" &&
+        !item.recreate
+      ) {
+        continue;
+      }
       editTargets.push({
+        recreate: item.recreate,
         target: existing,
         externalId: existing.externalId,
         content: item.content,
@@ -639,39 +766,54 @@ export async function editPublishedPost(
     }
 
     const settledEdits = await Promise.allSettled(
-      editTargets.map(async ({ target, externalId, content }) => {
+      editTargets.map(async ({ target, externalId, content, recreate }) => {
         const adapter = getSocialAdapter(target.platform);
-        const metadata = toMetadataRecord(target.metadata); 
-        return adapter?.editStrategy === "NATIVE_EDIT" && adapter.edit
-          ? adapter.edit(externalId, {
-              title: parsed.data.title,
-              text: content,
-              mediaUrls,
-              channelKey: target.channelKey, 
-              ...(metadata !== undefined ? { metadata } : {}),
-            })
-          : {
-              success: false,
-              errorMessage: `Platform ${target.platform} does not support native edit.`,
-            };
+        const metadata = toMetadataRecord(target.metadata);
+        const payload: PublishPayload = {
+          title: parsed.data.title,
+          text: content,
+          mediaUrls,
+          channelKey: target.channelKey,
+          ...(metadata !== undefined ? { metadata } : {}),
+        };
+        if (adapter?.editStrategy === "REPLACE_ON_EDIT" && recreate) {
+          return replacePublishedMessage(adapter, externalId, payload);
+        }
+        const result: PublishResult =
+          adapter?.editStrategy === "NATIVE_EDIT" && adapter.edit
+            ? await adapter.edit(externalId, payload)
+            : {
+                success: false,
+                errorMessage: `Platform ${target.platform} does not support native edit.`,
+              };
+        return { result, removed: false };
       }),
     );
 
     const outcomes = editTargets.map((item, index) => {
       const settled = settledEdits[index];
-      const result: PublishResult =
+      const { result, removed } =
         settled?.status === "fulfilled"
           ? settled.value
           : {
-              success: false,
-              errorMessage: "Unexpected error occurred while editing the post.",
+              result: {
+                success: false,
+                errorMessage: "Unexpected error occurred while editing the post.",
+              } satisfies PublishResult,
+              removed: false,
             };
-      return { ...item, result };
+      return { ...item, result, removed };
     });
 
     const failed = outcomes.filter((o) => !o.result.success);
+    const lostCount = outcomes.filter((o) => o.removed).length;
+    const publishedCount =
+      post.targets.filter((t) => t.status === "PUBLISHED").length - lostCount;
+    const saveEnvelope =
+      outcomes.length === 0 || failed.length < outcomes.length || lostCount > 0;
+
     const writes = await Promise.allSettled([
-      ...outcomes.map(({ target, content, result }) => {
+      ...outcomes.map(({ target, content, recreate, result, removed }) => {
         const apiResponse = toJsonValue(
           result.rawResponse ??
             (result.success
@@ -683,20 +825,28 @@ export async function editPublishedPost(
         return db.postTarget.update({
           where: { id: target.id },
           data: {
-            ...(result.success ? { content } : {}),
+            ...(result.success || removed ? { content } : {}),
+            ...(recreate && result.success && result.externalId !== undefined
+              ? { externalId: result.externalId, publishedAt: new Date() }
+              : {}),
+            ...(removed
+              ? { status: "FAILED", externalId: null, publishedAt: null }
+              : {}),
             ...(apiResponse !== null ? { apiResponse } : {}),
           },
         });
       }),
-      ...(failed.length < outcomes.length
+      ...(saveEnvelope
         ? [
             db.post.update({
               where: { id: post.id },
               data: {
                 title: parsed.data.title,
-                
                 ...(parsed.data.isSponsored !== undefined
                   ? { isSponsored: parsed.data.isSponsored }
+                  : {}),
+                ...(lostCount > 0
+                  ? { status: publishedCount > 0 ? "PARTIAL" : "FAILED" }
                   : {}),
               },
             }),
@@ -708,6 +858,16 @@ export async function editPublishedPost(
     revalidatePath(`/posts/${post.id}`);
 
     if (writes.some((w) => w.status === "rejected")) {
+      console.error("Post persistence reconciliation required:", {
+        postId: post.id,
+        edits: outcomes.map(({ target, result, removed }) => ({
+          platform: target.platform,
+          succeeded: result.success,
+          removed,
+          externalId: result.externalId ?? null,
+        })),
+        writes,
+      });
       return {
         success: false,
         error: "Edited on platform, but failed to save changes in database.",
@@ -719,7 +879,7 @@ export async function editPublishedPost(
         error: failed
           .map(
             (o) =>
-              `${o.target.platform}: ${o.result.errorMessage ?? "Edit failed."}`,
+              `${o.target.platform}: ${o.result.errorMessage ?? "Edit failed."}${o.removed ? " The old post was deleted; use Unpublish to Draft to publish again." : ""}`,
           )
           .join("; "),
       };

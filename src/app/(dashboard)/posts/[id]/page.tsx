@@ -53,7 +53,7 @@ export default async function PostDetailsPage({
         </div>
         <StatusBadge status={post.status} className="px-3 py-1.5" />
       </header>
-      <EditPostForm key={`${post.id}-${post.status}`} post={post} />
+      <EditPostForm key={`${post.id}-${post.status === "DRAFT"}`} post={post} />
     </section>
   );
 }

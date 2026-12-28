@@ -5,6 +5,7 @@ import { type FormEvent, useRef, useState } from "react";
 import {
   ACTIVE_PLATFORMS,
   evaluatePlatformLimits,
+  getEditStrategy,
   isActivePlatform,
   PLATFORM_REGISTRY,
 } from "@/config/platforms";
@@ -16,6 +17,7 @@ import {
   deletePostTarget,
   editPublishedPost,
   getPresignedUploadUrl,
+  unpublishPost,
   updateDraftPost,
 } from "@/modules/posts/actions";
 import { useBannerSelection } from "@/components/editor/use-banner-selection";
@@ -91,7 +93,13 @@ export default function EditPostForm({ post }: EditPostFormProps) {
   const [bannerRemoved, setBannerRemoved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const [dangerAction, setDangerAction] = useState<
+    "unpublish" | "delete" | null
+  >(null);
   const [showPublishConfirmation, setShowPublishConfirmation] = useState(false);
+  const [recreateByPlatform, setRecreateByPlatform] = useState<
+    Partial<Record<ActivePlatform, boolean>>
+  >({});
   const {
     file,
     previewUrl,
@@ -119,10 +127,18 @@ export default function EditPostForm({ post }: EditPostFormProps) {
   );
   const trimmedTitle = title.trim();
   const platformsToSave = isDraft ? enabledPlatforms : publishedPlatforms;
+  // A published REPLACE_ON_EDIT target is only sent when "Recreate post" is checked
+  const isSkippedOnSave = (platform: ActivePlatform) =>
+    !isDraft &&
+    getEditStrategy(platform) === "REPLACE_ON_EDIT" &&
+    !recreateByPlatform[platform];
   const allTargetsValid = platformsToSave.every((platform) => {
     const content = (targetContents?.[platform] ?? "").trim();
     const limits = limitsByPlatform.get(platform);
-    return content.length > 0 && limits?.isValid === true;
+    return (
+      content.length > 0 &&
+      (isSkippedOnSave(platform) || limits?.isValid === true)
+    );
   });
   const hasUnsupportedPublishedTarget =
     !isDraft &&
@@ -206,6 +222,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
             targets: publishedPlatforms.map((platform) => ({
               platform,
               content: (targetContents?.[platform] ?? "").trim(),
+              recreate: recreateByPlatform[platform] ?? false,
               ...(platform === "DISCORD" &&
               initialDiscordTarget?.channelKey !== undefined
                 ? { channelKey: initialDiscordTarget.channelKey }
@@ -215,6 +232,8 @@ export default function EditPostForm({ post }: EditPostFormProps) {
 
       if (!result.success) {
         setError(result.error);
+        // A failed edit can still change target statuses and IDs
+        if (!isDraft) router.refresh();
         return;
       }
       router.refresh();
@@ -225,6 +244,8 @@ export default function EditPostForm({ post }: EditPostFormProps) {
           : "Post update failed. Check your connection and try again.",
       );
     } finally {
+      // Recreating is opt-in for every save
+      setRecreateByPlatform({});
       isBusyRef.current = false;
       setIsBusy(false);
     }
@@ -314,6 +335,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
     isBusyRef.current = true;
     setError(null);
     setIsBusy(true);
+    setDangerAction("delete");
     try {
       const result = await deletePost(post.id);
       if (!result.success) {
@@ -327,6 +349,38 @@ export default function EditPostForm({ post }: EditPostFormProps) {
     } finally {
       isBusyRef.current = false;
       setIsBusy(false);
+      setDangerAction(null);
+    }
+  };
+
+  const handleUnpublish = async () => {
+    if (
+      !window.confirm(
+        "Remove this post's published platform messages and return it to draft?",
+      ) ||
+      isBusyRef.current
+    ) {
+      return;
+    }
+
+    isBusyRef.current = true;
+    setError(null);
+    setIsBusy(true);
+    setDangerAction("unpublish");
+    try {
+      const result = await unpublishPost(post.id);
+      if (!result.success) {
+        setError(result.error);
+      }
+      router.refresh();
+    } catch {
+      setError(
+        "Could not unpublish this post. Check your connection and try again.",
+      );
+    } finally {
+      isBusyRef.current = false;
+      setIsBusy(false);
+      setDangerAction(null);
     }
   };
 
@@ -411,6 +465,24 @@ export default function EditPostForm({ post }: EditPostFormProps) {
               onDiscordChannelChange={setDiscordChannelKey}
               isLocked={isLocked}
               isSubmitting={isBusy}
+              recreate={
+                activePlatform
+                  ? (recreateByPlatform[activePlatform] ?? false)
+                  : false
+              }
+              onRecreateChange={
+                !isDraft &&
+                activePlatform &&
+                activeTarget?.status === "PUBLISHED" &&
+                getEditStrategy(activePlatform) === "REPLACE_ON_EDIT"
+                  ? (recreate) => {
+                      setRecreateByPlatform((current) => ({
+                        ...current,
+                        [activePlatform]: recreate,
+                      }));
+                    }
+                  : undefined
+              }
             />
             {!isDraft && hasUnsupportedPublishedTarget ? (
               <p className="text-sm text-warning">
@@ -485,6 +557,12 @@ export default function EditPostForm({ post }: EditPostFormProps) {
             <p className="mt-2 text-sm text-muted">
               This will immediately send the post to every enabled platform.
             </p>
+            {/* Text-only posts are valid, but a forgotten banner is easy to miss: warn without adding a step. */}
+            {!hasMedia ? (
+              <p className="mt-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+                No banner attached — publish text-only?
+              </p>
+            ) : null}
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
@@ -532,25 +610,55 @@ export default function EditPostForm({ post }: EditPostFormProps) {
           />
         </section>
       ) : null}
-      <section className="flex flex-col gap-4 rounded-xl border border-danger/30 bg-surface p-5 sm:p-6">
-        <div>
-          <h2 className="text-lg font-semibold text-danger">Danger Zone</h2>
-          <p className="mt-1 text-sm text-muted">
-            Deleting this post permanently removes its published platform
-            messages and any unreferenced R2 media.
-          </p>
-        </div>
-        <div className="flex justify-end border-t border-danger/30 pt-4">
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() => {
-              void handleDeletePost();
-            }}
-            className="rounded-md border border-danger/40 px-4 py-2 text-sm font-semibold text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isBusy ? "Deleting..." : "Delete Post"}
-          </button>
+      <section className="flex flex-col gap-4 rounded-xl border border-danger/40 bg-surface p-5 sm:p-6">
+        <h2 className="text-lg font-semibold text-danger">Danger Zone</h2>
+        <div className="divide-y divide-danger/40 border-t border-danger/40">
+          {isDraft ? null : (
+            <div className="flex flex-col gap-3 py-4 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">
+                  Unpublish to draft
+                </h3>
+                <p className="mt-1 text-sm text-muted">
+                  Remove the platform messages but keep this post and its banner
+                  as a draft.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  void handleUnpublish();
+                }}
+                className="shrink-0 rounded-md border border-warning/40 px-4 py-2 text-sm font-semibold text-warning transition-colors hover:bg-warning/10 disabled:cursor-not-allowed disabled:opacity-60 sm:w-44"
+              >
+                {dangerAction === "unpublish"
+                  ? "Unpublishing..."
+                  : "Unpublish to Draft"}
+              </button>
+            </div>
+          )}
+          <div className="flex flex-col gap-3 py-4 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">
+                Delete this post
+              </h3>
+              <p className="mt-1 text-sm text-muted">
+                Permanently remove the post, its published platform messages and
+                any unreferenced R2 media.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                void handleDeletePost();
+              }}
+              className="shrink-0 rounded-md border border-danger/40 px-4 py-2 text-sm font-semibold text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-60 sm:w-44"
+            >
+              {dangerAction === "delete" ? "Deleting..." : "Delete Post"}
+            </button>
+          </div>
         </div>
       </section>
     </div>

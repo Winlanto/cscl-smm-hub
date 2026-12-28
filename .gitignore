@@ -45,3 +45,5 @@ next-env.d.ts
 
 # Generated Prisma Client
 /src/generated/prisma
+.claude/*
+!.claude/settings.json

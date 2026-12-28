@@ -26,6 +26,9 @@ type PlatformEditorPaneProps = {
   onDiscordChannelChange?: (channelKey: string) => void;
   isLocked?: boolean;
   isSubmitting?: boolean;
+  recreate?: boolean;
+  // Passed only for a published REPLACE_ON_EDIT target; renders the "Recreate post" checkbox
+  onRecreateChange?: (recreate: boolean) => void;
 };
 
 export default function PlatformEditorPane({
@@ -41,6 +44,8 @@ export default function PlatformEditorPane({
   onDiscordChannelChange,
   isLocked = false,
   isSubmitting = false,
+  recreate = false,
+  onRecreateChange,
 }: PlatformEditorPaneProps) {
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -180,6 +185,25 @@ export default function PlatformEditorPane({
           </span>
         ) : null}
       </div>
+      {onRecreateChange ? (
+        <div className="mt-3">
+          <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+            <input
+              type="checkbox"
+              checked={recreate}
+              disabled={isSubmitting}
+              onChange={(event) => onRecreateChange(event.target.checked)}
+              className="size-4 accent-primary"
+            />
+            Recreate post
+          </label>
+          <p className="mt-1 text-xs text-muted">
+            Deletes the published post and publishes it again, so views and
+            replies are lost. Left unchecked, changes to this tab are not sent
+            or saved.
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 }
