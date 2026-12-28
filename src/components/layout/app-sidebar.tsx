@@ -72,8 +72,21 @@ export default function AppSidebar() {
       if (event.key === "Escape") setIsOpen(false);
     };
 
+    // The drawer is hidden from lg up, so close it there or the page would stay scroll-locked
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const handleDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setIsOpen(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+
+    document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    desktop.addEventListener("change", handleDesktop);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+      desktop.removeEventListener("change", handleDesktop);
+    };
   }, [isOpen]);
 
   return (
@@ -90,7 +103,7 @@ export default function AppSidebar() {
           onClick={() => setIsOpen(true)}
           aria-label="Open menu"
           aria-expanded={isOpen}
-          aria-controls="mobile-nav-drawer"
+          aria-controls={isOpen ? "mobile-nav-drawer" : undefined}
           className="rounded-md p-2 text-muted transition-colors hover:bg-border/50 hover:text-foreground"
         >
           <svg
@@ -109,19 +122,19 @@ export default function AppSidebar() {
       </header>
 
       {isOpen && (
-        <div
-          id="mobile-nav-drawer"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navigation"
-          className="fixed inset-0 z-50 flex lg:hidden"
-        >
+        <>
           <div
             onClick={close}
             aria-hidden="true"
-            className="fixed inset-0 bg-background/80 backdrop-blur-sm"
+            className="fixed inset-0 z-40 bg-background/80 backdrop-blur-sm lg:hidden"
           />
-          <div className="relative z-10 flex h-dvh w-64 max-w-[80vw] flex-col border-r border-border bg-surface">
+          <div
+            id="mobile-nav-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation"
+            className="fixed inset-y-0 left-0 z-50 flex h-dvh w-64 max-w-[80vw] flex-col overflow-y-auto border-r border-border bg-surface lg:hidden"
+          >
             <div className="flex items-center justify-between pr-3">
               <BrandLink onNavigate={close} />
               <button
@@ -146,7 +159,7 @@ export default function AppSidebar() {
             </div>
             <Nav onNavigate={close} />
           </div>
-        </div>
+        </>
       )}
     </>
   );

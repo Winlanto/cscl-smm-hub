@@ -32,7 +32,7 @@ export default function PostBannerField({
 
   if (readOnly) {
     return (
-      <div className="flex flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium text-foreground">
             Banner Image
@@ -74,7 +74,7 @@ export default function PostBannerField({
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-3">
       <label
         htmlFor="post-image"
         className="text-sm font-medium text-foreground"

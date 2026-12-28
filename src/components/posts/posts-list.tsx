@@ -164,7 +164,7 @@ export default function PostsList({ posts }: PostsListProps) {
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex w-full min-w-0 flex-col gap-4">
       <section
         aria-label="Filter posts"
         className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4"
@@ -190,8 +190,8 @@ export default function PostsList({ posts }: PostsListProps) {
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_1.4fr]">
-          <label className="flex flex-col gap-1.5 text-xs font-medium text-muted">
+        <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted max-sm:-order-1">
             Category
             <select
               value={categoryFilter}
@@ -202,7 +202,7 @@ export default function PostsList({ posts }: PostsListProps) {
                 );
                 setCategoryFilter(category?.key ?? "ALL");
               }}
-              className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground"
+              className="h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm text-foreground"
             >
               <option value="ALL">All categories</option>
               {POST_CATEGORIES.map((category) => (
@@ -218,7 +218,7 @@ export default function PostsList({ posts }: PostsListProps) {
             </select>
           </label>
 
-          <label className="flex h-10 self-end items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-foreground">
+          <label className="col-span-full flex h-10 min-w-0 self-end items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-foreground sm:col-span-1">
             <input
               type="checkbox"
               checked={sponsoredOnly}
@@ -228,7 +228,7 @@ export default function PostsList({ posts }: PostsListProps) {
             Sponsored
           </label>
 
-          <label className="flex flex-col gap-1.5 text-xs font-medium text-muted">
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted max-sm:-order-1">
             Platform
             <select
               value={platformFilter}
@@ -239,7 +239,7 @@ export default function PostsList({ posts }: PostsListProps) {
                 );
                 setPlatformFilter(platform ?? "ALL");
               }}
-              className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground"
+              className="h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm text-foreground"
             >
               <option value="ALL">All platforms</option>
               {ACTIVE_PLATFORMS.map((platform) => (
@@ -250,14 +250,14 @@ export default function PostsList({ posts }: PostsListProps) {
             </select>
           </label>
 
-          <label className="col-span-2 flex flex-col gap-1.5 text-xs font-medium text-muted sm:col-span-1">
+          <label className="col-span-full flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted sm:col-span-1">
             Search
             <input
               type="search"
               value={search}
               onChange={(event) => setSearch(event.currentTarget.value)}
               placeholder="Search by title or text..."
-              className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted"
+              className="h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted"
             />
           </label>
 
@@ -265,7 +265,7 @@ export default function PostsList({ posts }: PostsListProps) {
             <button
               type="button"
               onClick={clearFilters}
-              className="self-end rounded-md px-3 py-2 text-sm font-medium text-muted underline underline-offset-4 hover:text-foreground"
+              className="col-span-full self-end rounded-md px-3 py-2 text-sm font-medium text-muted underline underline-offset-4 hover:text-foreground sm:col-span-1"
             >
               Clear filters
             </button>
@@ -310,7 +310,7 @@ export default function PostsList({ posts }: PostsListProps) {
               >
                 <Link
                   href={`/posts/${post.id}`}
-                  className="flex min-w-0 items-center gap-4 p-3 outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-32 sm:p-4"
+                  className="flex min-w-0 items-center gap-3 p-3 outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-32 sm:gap-4 sm:p-4"
                 >
                   <div className="flex h-16 w-16 shrink-0 self-center items-center justify-center overflow-hidden rounded-lg border border-border bg-background/60 sm:h-24 sm:w-32">
                     {thumbnail ? (
@@ -378,7 +378,7 @@ export default function PostsList({ posts }: PostsListProps) {
                         {createdAtFormatter.format(post.createdAt)}
                       </time>
                     </div>
-                    <p className="mt-2 line-clamp-2 text-sm text-muted">
+                    <p className="mt-2 line-clamp-2 break-words text-sm text-muted">
                       {preview || "No text yet"}
                     </p>
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -391,7 +391,7 @@ export default function PostsList({ posts }: PostsListProps) {
                         return (
                           <span
                             key={platform}
-                            className="inline-flex items-center gap-1"
+                            className="inline-flex max-w-full items-center gap-1"
                           >
                             <PlatformStatusChip
                               label={

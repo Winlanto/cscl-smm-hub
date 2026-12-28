@@ -22,7 +22,7 @@ export default function PostDetailsFields({
 }: PostDetailsFieldsProps) {
   return (
     <>
-      <div className="flex flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <label
           htmlFor="post-title"
           className="text-sm font-medium text-foreground"
@@ -37,15 +37,15 @@ export default function PostDetailsFields({
           maxLength={100}
           value={title}
           onChange={(event) => onTitleChange(event.target.value)}
-          className="h-10 rounded-md border border-border bg-background px-3 py-0 text-sm text-foreground outline-none focus:border-primary"
+          className="h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 py-0 text-sm text-foreground outline-none focus:border-primary"
         />
         <span className="text-right text-xs text-muted tabular-nums">
           {title.length}/100
         </span>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
-        <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <div className="flex min-w-0 flex-col gap-2">
         <label
           htmlFor="post-category"
           className="text-sm font-medium text-foreground"
@@ -63,7 +63,7 @@ export default function PostDetailsFields({
             );
             if (selectedCategory) onCategoryChange(selectedCategory.key);
           }}
-          className="h-10 rounded-md border border-border bg-background px-3 py-0 text-sm text-foreground outline-none focus:border-primary"
+          className="h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 py-0 text-sm text-foreground outline-none focus:border-primary"
         >
           {POST_CATEGORIES.map((postCategory) => (
             <option

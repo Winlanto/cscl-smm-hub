@@ -59,14 +59,14 @@ export function PlatformStatusChip({
   isDraft = false,
 }: PlatformStatusChipProps) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2 py-1 text-xs text-muted">
+    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-background px-2 py-1 text-xs text-muted">
       <span
         aria-hidden="true"
         className={`size-1.5 shrink-0 rounded-full ${
           isDraft ? "bg-muted" : STATUS_DOT_CLASSES[status]
         }`}
       />
-      {label}
+      <span className="min-w-0 truncate">{label}</span>
     </span>
   );
 }

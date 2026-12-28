@@ -97,7 +97,7 @@ export default function PlatformEditorPane({
             value={discordChannelKey}
             disabled={isLocked || isSubmitting}
             onChange={(event) => onDiscordChannelChange?.(event.target.value)}
-            className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full min-w-0 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60"
           >
             {discordChannelKey === "default" ? (
               <option value="default">Default channel</option>

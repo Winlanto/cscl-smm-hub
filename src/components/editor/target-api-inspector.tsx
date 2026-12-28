@@ -38,27 +38,27 @@ export default function TargetApiInspector({
   }
 
   return (
-    <ul className="flex flex-col gap-3">
+    <ul className="flex min-w-0 flex-col gap-3">
       {targets.map((target) => (
         <li
           key={target.id}
-          className="rounded-lg border border-border bg-background p-4"
+          className="min-w-0 rounded-lg border border-border bg-background p-4"
         >
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-foreground">
                 {PLATFORM_REGISTRY[target.platform].label}
               </span>
               <StatusBadge status={target.status} />
             </div>
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end">
               {target.status === "PUBLISHED" &&
               failedDeleteTargetIds.includes(target.id) ? (
                 <button
                   type="button"
                   disabled={isBusy}
                   onClick={() => onRemoveFromHub(target)}
-                  className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+                  className="w-full rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-surface sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Remove from Hub only
                 </button>
@@ -67,7 +67,7 @@ export default function TargetApiInspector({
                 type="button"
                 disabled={isBusy}
                 onClick={() => onDeletePlatform(target)}
-                className="rounded-md border border-danger/40 px-3 py-1.5 text-sm font-medium text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-md border border-danger/40 px-3 py-1.5 text-sm font-medium text-danger transition-colors hover:bg-danger/10 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {target.status === "PUBLISHED"
                   ? `Delete from ${PLATFORM_REGISTRY[target.platform].label}`
@@ -107,11 +107,9 @@ export default function TargetApiInspector({
             <summary className="cursor-pointer text-sm font-medium text-foreground">
               Raw API response
             </summary>
-            <div className="mt-3 overflow-x-auto rounded-md border border-border bg-surface p-3">
-              <pre className="min-w-max whitespace-pre font-mono text-xs text-muted">
-                {JSON.stringify(target.apiResponse, null, 2)}
-              </pre>
-            </div>
+            <pre className="mt-3 max-w-full overflow-x-auto whitespace-pre rounded-md border border-border bg-surface p-3 font-mono text-xs text-muted">
+              {JSON.stringify(target.apiResponse, null, 2)}
+            </pre>
           </details>
         </li>
       ))}

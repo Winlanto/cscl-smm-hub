@@ -181,21 +181,12 @@ export default function CreatePostForm() {
   return (
     <form
       onSubmit={handleDraftSubmit}
-      className="flex flex-col gap-5 rounded-xl border border-border bg-surface p-5 sm:p-6"
+      className="flex w-full min-w-0 max-w-full flex-col gap-5 rounded-xl border border-border bg-surface p-4 sm:p-6"
     >
       <fieldset
         disabled={isSubmitting}
-        className="flex flex-col gap-5 border-0 p-0"
+        className="flex w-full min-w-0 max-w-full flex-col gap-5 border-0 p-0"
       >
-        {error ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger"
-          >
-            {error}
-          </div>
-        ) : null}
-
         <PostDetailsFields
           title={title}
           category={category}
@@ -210,7 +201,7 @@ export default function CreatePostForm() {
           isSubmitting={isSubmitting}
         />
 
-        <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           <PlatformTabsBar
             enabledPlatforms={enabledPlatforms}
             selectedPlatform={activePlatform}
@@ -250,6 +241,7 @@ export default function CreatePostForm() {
         />
 
         <PostSubmitControls
+          error={error}
           canSaveDraft={canSaveDraft}
           canPublish={canPublish}
           hasBanner={file !== null}

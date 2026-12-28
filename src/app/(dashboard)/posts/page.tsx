@@ -6,7 +6,7 @@ export default async function PostsPage() {
   const result = await getPosts();
 
   return (
-    <section className="flex flex-col gap-6">
+    <section className="flex w-full min-w-0 flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">
           Posts
@@ -22,7 +22,7 @@ export default async function PostsPage() {
       {!result.success ? (
         <div
           role="alert"
-          className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger"
+          className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 break-words text-sm text-danger"
         >
           {result.error}
         </div>

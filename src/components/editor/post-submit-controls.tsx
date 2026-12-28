@@ -1,3 +1,4 @@
+import ErrorAlert from "@/components/editor/error-alert";
 import type { SubmitIntent } from "@/modules/posts/schema";
 
 type PostSubmitControlsProps = {
@@ -9,6 +10,7 @@ type PostSubmitControlsProps = {
   showPublishConfirmation: boolean;
   onShowPublishConfirmationChange: (show: boolean) => void;
   onConfirmPublish: () => void;
+  error: string | null;
 };
 
 export default function PostSubmitControls({
@@ -20,14 +22,16 @@ export default function PostSubmitControls({
   showPublishConfirmation,
   onShowPublishConfirmationChange,
   onConfirmPublish,
+  error,
 }: PostSubmitControlsProps) {
   return (
     <>
+      {error ? <ErrorAlert message={error} /> : null}
       <div className="flex flex-col justify-end gap-3 border-t border-border pt-5 sm:flex-row">
         <button
           type="submit"
           disabled={!canSaveDraft || isSubmitting}
-          className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50 disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting
             ? submittingIntent === "publish"
@@ -39,7 +43,7 @@ export default function PostSubmitControls({
           type="button"
           disabled={!canPublish || isSubmitting}
           onClick={() => onShowPublishConfirmationChange(true)}
-          className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
         >
           Publish Now
         </button>
@@ -68,11 +72,11 @@ export default function PostSubmitControls({
                 No banner attached — publish text-only?
               </p>
             ) : null}
-            <div className="mt-6 flex justify-end gap-3">
+            <div className="mt-6 flex flex-col-reverse justify-end gap-3 sm:flex-row">
               <button
                 type="button"
                 onClick={() => onShowPublishConfirmationChange(false)}
-                className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50"
+                className="w-full rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50 sm:w-auto"
               >
                 Cancel
               </button>
@@ -80,7 +84,7 @@ export default function PostSubmitControls({
                 type="button"
                 disabled={!canPublish || isSubmitting}
                 onClick={onConfirmPublish}
-                className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Confirm Publish
               </button>

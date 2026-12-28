@@ -18,7 +18,7 @@ export default async function PostDetailsPage({
         <h1 className="text-xl font-semibold text-foreground">
           Could not load post
         </h1>
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="break-words text-sm text-danger">
           {result.error}
         </p>
         <Link
@@ -38,16 +38,16 @@ export default async function PostDetailsPage({
   const post = result.data;
 
   return (
-    <section className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <section className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 max-w-full flex-col gap-3">
           <Link
             href="/posts"
             className="self-start text-sm font-medium text-muted hover:text-foreground"
           >
             ← Back to Posts
           </Link>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
+          <h1 className="break-words text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
             {post.title ?? "Untitled"}
           </h1>
         </div>

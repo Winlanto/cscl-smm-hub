@@ -26,7 +26,14 @@ import PlatformEditorPane from "@/components/editor/platform-editor-pane";
 import PlatformTabsBar from "@/components/editor/platform-tabs-bar";
 import PostBannerField from "@/components/editor/post-banner-field";
 import PostDetailsFields from "@/components/editor/post-details-fields";
+import ErrorAlert from "@/components/editor/error-alert";
 import TargetApiInspector from "@/components/editor/target-api-inspector";
+
+// One error at a time, shown in the section that caused it; a new action replaces it
+type EditorError = {
+  zone: "form" | "delivery" | "danger";
+  message: string;
+};
 
 type EditPostFormProps = {
   post: PostWithTargets;
@@ -95,7 +102,11 @@ export default function EditPostForm({ post }: EditPostFormProps) {
       null,
   );
   const [bannerRemoved, setBannerRemoved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<EditorError | null>(null);
+  const setFormError = (message: string | null) =>
+    setError(message === null ? null : { zone: "form", message });
+  const setDangerError = (message: string) =>
+    setError({ zone: "danger", message });
   const [isBusy, setIsBusy] = useState(false);
   const [dangerAction, setDangerAction] = useState<
     "unpublish" | "delete" | null
@@ -112,7 +123,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
     previewUrl,
     clearSelectedFile,
     handleSelectedFile,
-  } = useBannerSelection({ onError: setError });
+  } = useBannerSelection({ onError: setFormError });
 
   const activePlatform =
     selectedPlatform &&
@@ -190,7 +201,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
           contentLength: file.size,
         });
         if (!uploadResult.success) {
-          setError(uploadResult.error);
+          setFormError(uploadResult.error);
           return;
         }
 
@@ -201,7 +212,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
           signal: AbortSignal.timeout(10000),
         });
         if (!uploadResponse.ok) {
-          setError("Image upload failed. Please try again.");
+          setFormError("Image upload failed. Please try again.");
           return;
         }
         mediaUrls = [uploadResult.data.publicUrl];
@@ -239,14 +250,14 @@ export default function EditPostForm({ post }: EditPostFormProps) {
           });
 
       if (!result.success) {
-        setError(result.error);
+        setFormError(result.error);
         // A failed edit can still change target statuses and IDs
         if (!isDraft) router.refresh();
         return;
       }
       router.refresh();
     } catch {
-      setError(
+      setFormError(
         file
           ? "Image upload or post update failed. Check your connection and try again."
           : "Post update failed. Check your connection and try again.",
@@ -296,6 +307,9 @@ export default function EditPostForm({ post }: EditPostFormProps) {
         : `Remove the ${platformLabel} platform from this post?`;
     if (!window.confirm(confirmation) || isBusyRef.current) return;
 
+    // The delivery error slot is shared by all platform cards, so name the platform
+    const setDeliveryError = (message: string) =>
+      setError({ zone: "delivery", message: `${platformLabel}: ${message}` });
     isBusyRef.current = true;
     setError(null);
     setIsBusy(true);
@@ -306,7 +320,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
         skipExternalDelete,
       });
       if (!result.success) {
-        setError(result.error);
+        setDeliveryError(result.error);
         if (isPublished) {
           setFailedDeleteTargetIds((current) =>
             current.includes(targetId) ? current : [...current, targetId],
@@ -332,11 +346,22 @@ export default function EditPostForm({ post }: EditPostFormProps) {
       }
       router.refresh();
     } catch {
-      setError("Could not remove this platform. Check your connection and try again.");
+      setDeliveryError(
+        "Could not remove this platform. Check your connection and try again.",
+      );
     } finally {
       isBusyRef.current = false;
       setIsBusy(false);
     }
+  };
+
+  // Targets that were removed are no longer PUBLISHED after the refresh, so only the failed ones show the fallback
+  const revealHubOnlyRemoval = () => {
+    setFailedDeleteTargetIds(
+      post.targets
+        .filter((target) => target.status === "PUBLISHED")
+        .map((target) => target.id),
+    );
   };
 
   const handleDeletePost = async () => {
@@ -356,20 +381,17 @@ export default function EditPostForm({ post }: EditPostFormProps) {
     try {
       const result = await deletePost(post.id);
       if (!result.success) {
-        setError(result.error);
-        // Deleted targets are gone after the refresh, so the published ones left are those that failed
-        setFailedDeleteTargetIds(
-          post.targets
-            .filter((target) => target.status === "PUBLISHED")
-            .map((target) => target.id),
-        );
+        setDangerError(result.error);
+        revealHubOnlyRemoval();
         router.refresh();
         return;
       }
       router.push("/posts");
       router.refresh();
     } catch {
-      setError("Could not delete this post. Check your connection and try again.");
+      setDangerError(
+        "Could not delete this post. Check your connection and try again.",
+      );
     } finally {
       isBusyRef.current = false;
       setIsBusy(false);
@@ -394,11 +416,12 @@ export default function EditPostForm({ post }: EditPostFormProps) {
     try {
       const result = await unpublishPost(post.id);
       if (!result.success) {
-        setError(result.error);
+        setDangerError(result.error);
+        revealHubOnlyRemoval();
       }
       router.refresh();
     } catch {
-      setError(
+      setDangerError(
         "Could not unpublish this post. Check your connection and try again.",
       );
     } finally {
@@ -409,24 +432,15 @@ export default function EditPostForm({ post }: EditPostFormProps) {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex w-full min-w-0 max-w-full flex-col gap-6">
       <form
         onSubmit={handleSubmit}
-        className="flex flex-col gap-5 rounded-xl border border-border bg-surface p-5 sm:p-6"
+        className="flex w-full min-w-0 max-w-full flex-col gap-5 rounded-xl border border-border bg-surface p-4 sm:p-6"
       >
         <fieldset
           disabled={isBusy}
-          className="flex flex-col gap-5 border-0 p-0"
+          className="flex w-full min-w-0 max-w-full flex-col gap-5 border-0 p-0"
         >
-          {error ? (
-            <div
-              role="alert"
-              className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger"
-            >
-              {error}
-            </div>
-          ) : null}
-
           {!isDraft ? (
             <p className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">
               Banner, Discord channel and platform toggles are locked after a post
@@ -450,7 +464,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
             isSubmitting={isBusy}
           />
 
-          <div className="flex flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-3">
             <PlatformTabsBar
               enabledPlatforms={enabledPlatforms}
               selectedPlatform={activePlatform}
@@ -532,13 +546,16 @@ export default function EditPostForm({ post }: EditPostFormProps) {
             }}
           />
 
+          {error?.zone === "form" ? (
+            <ErrorAlert message={error.message} />
+          ) : null}
           <div className="flex flex-col justify-end gap-3 border-t border-border pt-5 sm:flex-row">
             {isDraft ? (
               <>
                 <button
                   type="submit"
                   disabled={!canSave || isBusy}
-                  className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="w-full rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isBusy ? "Saving..." : "Save Draft"}
                 </button>
@@ -546,7 +563,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
                   type="button"
                   disabled={!canSave || enabledPlatforms.length === 0 || isBusy}
                   onClick={() => setShowPublishConfirmation(true)}
-                  className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Publish Now
                 </button>
@@ -555,7 +572,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
               <button
                 type="submit"
                 disabled={!canSave || isBusy}
-                className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isBusy ? "Saving..." : "Save Changes"}
               </button>
@@ -587,11 +604,11 @@ export default function EditPostForm({ post }: EditPostFormProps) {
                 No banner attached — publish text-only?
               </p>
             ) : null}
-            <div className="mt-6 flex justify-end gap-3">
+            <div className="mt-6 flex flex-col-reverse justify-end gap-3 sm:flex-row">
               <button
                 type="button"
                 onClick={() => setShowPublishConfirmation(false)}
-                className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50"
+                className="w-full rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-border/50 sm:w-auto"
               >
                 Cancel
               </button>
@@ -601,7 +618,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
                 onClick={() => {
                   void savePost("publish");
                 }}
-                className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Confirm Publish
               </button>
@@ -611,7 +628,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
       ) : null}
 
       {post.status !== "DRAFT" ? (
-        <section className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-5 sm:p-6">
+        <section className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-4 sm:p-6">
           <div>
             <h2 className="text-lg font-semibold text-foreground">
               Platform Delivery
@@ -621,6 +638,9 @@ export default function EditPostForm({ post }: EditPostFormProps) {
               responses.
             </p>
           </div>
+          {error?.zone === "delivery" ? (
+            <ErrorAlert message={error.message} />
+          ) : null}
           <TargetApiInspector
             targets={post.targets}
             isBusy={isBusy}
@@ -638,8 +658,11 @@ export default function EditPostForm({ post }: EditPostFormProps) {
           />
         </section>
       ) : null}
-      <section className="flex flex-col gap-4 rounded-xl border border-danger/40 bg-surface p-5 sm:p-6">
+      <section className="flex min-w-0 flex-col gap-4 rounded-xl border border-danger/40 bg-surface p-4 sm:p-6">
         <h2 className="text-lg font-semibold text-danger">Danger Zone</h2>
+        {error?.zone === "danger" ? (
+          <ErrorAlert message={error.message} />
+        ) : null}
         <div className="divide-y divide-danger/40 border-t border-danger/40">
           {isDraft ? null : (
             <div className="flex flex-col gap-3 py-4 last:pb-0 sm:flex-row sm:items-center sm:justify-between">

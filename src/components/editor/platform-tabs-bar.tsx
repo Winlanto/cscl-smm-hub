@@ -34,7 +34,7 @@ export default function PlatformTabsBar({
     <div
       role="group"
       aria-label="Target platforms"
-      className="flex items-stretch gap-2.5 overflow-x-auto pb-1 snap-x snap-mandatory"
+      className="grid w-full min-w-0 grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap sm:items-stretch"
     >
       {ACTIVE_PLATFORMS.map((platform) => {
         const config = PLATFORM_REGISTRY[platform];
@@ -48,7 +48,7 @@ export default function PlatformTabsBar({
         return (
           <div
             key={platform}
-            className={`flex shrink-0 min-w-[152px] snap-start items-stretch rounded-lg border ${
+            className={`flex min-w-0 items-stretch sm:min-w-[152px] rounded-lg border ${
               !isEnabled
                 ? `border-border/60 bg-background/60 opacity-55 ${
                     isLocked ? "" : "hover:border-primary/40 hover:opacity-80"
@@ -146,14 +146,14 @@ export default function PlatformTabsBar({
                 isLocked ? "rounded-lg pl-2" : "rounded-r-lg pl-1"
               }`}
             >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate">{config.label}</span>
+              <span className="flex w-full min-w-0 items-center gap-1.5">
+                <span className="min-w-0 break-words">{config.label}</span>
                 {status && isEnabled && isLocked ? (
                   <PlatformStatusDot status={status} />
                 ) : null}
               </span>
               <span
-                className={`font-mono text-xs tabular-nums ${
+                className={`max-w-full break-words font-mono text-xs tabular-nums ${
                   !isEnabled
                     ? "text-muted"
                     : isInvalid
