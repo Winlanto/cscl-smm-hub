@@ -58,7 +58,7 @@ export default function TargetApiInspector({
                   type="button"
                   disabled={isBusy}
                   onClick={() => onRemoveFromHub(target)}
-                  className="w-full rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-surface sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
+                  className="w-full rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-border/50 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Remove from Hub only
                 </button>

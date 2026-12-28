@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ErrorAlert from "@/components/editor/error-alert";
 import { PLATFORM_REGISTRY } from "@/config/platforms";
 import StatusBadge, {
   PlatformStatusChip,
@@ -30,7 +31,7 @@ export default async function DashboardPage() {
   return (
     <section className="flex w-full min-w-0 flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight text-foreground">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
           Dashboard
         </h1>
         <Link
@@ -43,12 +44,7 @@ export default async function DashboardPage() {
 
       {!result.success ? (
         <>
-          <div
-            role="alert"
-            className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 break-words text-sm text-danger"
-          >
-            {result.error}
-          </div>
+          <ErrorAlert message={result.error} />
           <PlatformsCard />
         </>
       ) : (
@@ -128,7 +124,7 @@ function DashboardContent({ posts }: { posts: PostWithTargets[] }) {
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
-        <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:p-5">
+        <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold text-foreground">
               Needs Attention
@@ -163,7 +159,7 @@ function DashboardContent({ posts }: { posts: PostWithTargets[] }) {
         <PlatformsCard />
       </div>
 
-      <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:p-5">
+      <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-foreground">
             Recent Posts
@@ -223,7 +219,7 @@ function DashboardContent({ posts }: { posts: PostWithTargets[] }) {
 
 function PlatformsCard() {
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:p-5">
+    <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:p-6">
       <h2 className="text-lg font-semibold text-foreground">Platforms</h2>
       <ul className="flex flex-col gap-2">
         {ALL_PLATFORMS.map((platform) => {

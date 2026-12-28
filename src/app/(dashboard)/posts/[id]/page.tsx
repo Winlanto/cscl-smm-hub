@@ -43,7 +43,7 @@ export default async function PostDetailsPage({
         <div className="flex min-w-0 max-w-full flex-col gap-3">
           <Link
             href="/posts"
-            className="self-start text-sm font-medium text-muted hover:text-foreground"
+            className="self-start text-sm font-medium text-muted transition-colors hover:text-foreground"
           >
             ← Back to Posts
           </Link>

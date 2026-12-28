@@ -168,9 +168,9 @@ export default function PostsList({ posts }: PostsListProps) {
     <div className="flex w-full min-w-0 flex-col gap-4">
       <section
         aria-label="Filter posts"
-        className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-4"
+        className="@container flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 sm:p-6"
       >
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Status">
+        <div className="grid grid-cols-2 gap-2 @md:flex @md:flex-wrap" role="group" aria-label="Status">
           {STATUS_FILTERS.map((filter) => (
             <button
               key={filter.value}
@@ -189,10 +189,19 @@ export default function PostsList({ posts }: PostsListProps) {
               </span>
             </button>
           ))}
+          {hasFilters ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="col-span-2 rounded-md px-3 py-2 text-sm font-medium text-muted underline underline-offset-4 hover:text-foreground @md:ml-auto"
+            >
+              Clear filters
+            </button>
+          ) : null}
         </div>
 
-        <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
-          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted max-sm:-order-1">
+        <div className="grid grid-cols-1 gap-3 @xs:grid-cols-2 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted">
             Category
             <select
               value={categoryFilter}
@@ -203,7 +212,7 @@ export default function PostsList({ posts }: PostsListProps) {
                 );
                 setCategoryFilter(category?.key ?? "ALL");
               }}
-              className="h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm text-foreground"
+              className="h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary"
             >
               <option value="ALL">All categories</option>
               {POST_CATEGORIES.map((category) => (
@@ -219,12 +228,7 @@ export default function PostsList({ posts }: PostsListProps) {
             </select>
           </label>
 
-          <label className="col-span-full flex h-10 min-w-0 self-end items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-foreground sm:col-span-1">
-            <Checkbox checked={sponsoredOnly} onChange={setSponsoredOnly} />
-            Sponsored
-          </label>
-
-          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted max-sm:-order-1">
+          <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted">
             Platform
             <select
               value={platformFilter}
@@ -235,7 +239,7 @@ export default function PostsList({ posts }: PostsListProps) {
                 );
                 setPlatformFilter(platform ?? "ALL");
               }}
-              className="h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm text-foreground"
+              className="h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary"
             >
               <option value="ALL">All platforms</option>
               {ACTIVE_PLATFORMS.map((platform) => (
@@ -246,26 +250,23 @@ export default function PostsList({ posts }: PostsListProps) {
             </select>
           </label>
 
-          <label className="col-span-full flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted sm:col-span-1">
-            Search
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.currentTarget.value)}
-              placeholder="Search by title or text..."
-              className="h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted"
-            />
-          </label>
+          <div className="flex flex-col gap-3 @xs:col-span-2 @md:flex-row @md:items-end @2xl:col-span-1">
+            <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-muted @md:flex-1">
+              Search
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.currentTarget.value)}
+                placeholder="Search by title or text..."
+                className="h-10 w-full min-w-0 rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none placeholder:text-muted focus:border-primary"
+              />
+            </label>
 
-          {hasFilters ? (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="col-span-full self-end rounded-md px-3 py-2 text-sm font-medium text-muted underline underline-offset-4 hover:text-foreground sm:col-span-1"
-            >
-              Clear filters
-            </button>
-          ) : null}
+            <label className="flex h-10 w-full shrink-0 items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-foreground @md:w-fit">
+              <Checkbox checked={sponsoredOnly} onChange={setSponsoredOnly} />
+              Sponsored
+            </label>
+          </div>
         </div>
       </section>
 
