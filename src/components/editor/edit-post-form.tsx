@@ -62,7 +62,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
     title,
     category,
     isSponsored,
-    enabledPlatforms,
+    enabledPlatforms: formEnabledPlatforms,
     targetContents,
     discordChannelKey,
     setCategory,
@@ -85,6 +85,8 @@ export default function EditPostForm({ post }: EditPostFormProps) {
       discordChannelKey: initialDiscordTarget?.channelKey ?? "announcements",
     },
   });
+  // Published posts follow the saved targets, so platforms removed by the server turn off after a refresh
+  const enabledPlatforms = isDraft ? formEnabledPlatforms : publishedPlatforms;
   const [selectedPlatform, setSelectedPlatform] = useState<ActivePlatform | null>(
     () =>
       (isDraft ? initialEnabledPlatforms[0] : publishedPlatforms[0]) ??
@@ -114,7 +116,8 @@ export default function EditPostForm({ post }: EditPostFormProps) {
 
   const activePlatform =
     selectedPlatform &&
-    (enabledPlatforms.includes(selectedPlatform) || !isDraft)
+    (enabledPlatforms.includes(selectedPlatform) ||
+      (!isDraft && enabledPlatforms.length === 0))
       ? selectedPlatform
       : (enabledPlatforms[0] ?? null);
   const savedBannerUrl = bannerRemoved ? null : (post.mediaUrls[0] ?? null);
@@ -354,6 +357,13 @@ export default function EditPostForm({ post }: EditPostFormProps) {
       const result = await deletePost(post.id);
       if (!result.success) {
         setError(result.error);
+        // Deleted targets are gone after the refresh, so the published ones left are those that failed
+        setFailedDeleteTargetIds(
+          post.targets
+            .filter((target) => target.status === "PUBLISHED")
+            .map((target) => target.id),
+        );
+        router.refresh();
         return;
       }
       router.push("/posts");

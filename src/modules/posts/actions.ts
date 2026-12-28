@@ -23,7 +23,7 @@ import {
   type EditPublishedPostInput,
 } from "./schema";
 import { getSocialAdapter } from "@/services/social";
-import { isActivePostCategory } from "@/config/platforms";
+import { isActivePostCategory, PLATFORM_REGISTRY } from "@/config/platforms";
 import type {
   Post,
   PostStatus,
@@ -434,7 +434,18 @@ export async function updateDraftPost(
   }
 }
 
-// Action to delete a post. It validates the ID, checks if the post exists, and attempts to delete it from its targets using the appropriate social adapters. If successful, it cleans up any unused media files and revalidates the relevant paths.
+// Helper function to recalculate a post's status after some of its targets were removed
+function getStatusForRemainingTargets(
+  currentStatus: PostStatus,
+  remaining: readonly Pick<PostTarget, "status">[],
+): PostStatus {
+  if (currentStatus === "DRAFT" || remaining.length === 0) return "DRAFT";
+  const published = remaining.filter((t) => t.status === "PUBLISHED").length;
+  if (published === remaining.length) return "PUBLISHED";
+  return published > 0 ? "PARTIAL" : "FAILED";
+}
+
+// Action to delete a post. It deletes every published message concurrently. If all succeed, the post and its unused media are removed. Otherwise only the targets whose delete failed are kept (with their externalId), so the action can be retried or the target removed from the Hub only.
 export async function deletePost(
   id: string,
 ): Promise<ActionResult<{ id: string }>> {
@@ -451,32 +462,60 @@ export async function deletePost(
       return { success: false, error: "Post not found." };
     }
 
-    for (const target of post.targets) {
-      if (target.status === "PUBLISHED" && target.externalId) {
+    const published = post.targets.filter(
+      (t) => t.status === "PUBLISHED" && t.externalId,
+    );
+    const deletions = await Promise.allSettled(
+      published.map(async (target) => {
         const adapter = getSocialAdapter(target.platform);
-        if (!adapter) {
-          return {
-            success: false,
-            error: `No adapter found for platform ${target.platform}.`,
-          };
-        }
-        if (!adapter.delete) {
-          return {
-            success: false,
-            error: `No delete method found for platform ${target.platform}.`,
-          };
-        }
-        const deleted = adapter?.delete
-          ? await adapter.delete(target.externalId, target.channelKey)
-          : false;
-        if (!deleted) {
-          return {
-            success: false,
-            error: `Failed to delete post from ${target.platform}.`,
-          };
-        }
+        if (!adapter?.delete || !target.externalId) return false;
+        return adapter.delete(target.externalId, target.channelKey);
+      }),
+    );
+    const failed = published.filter((_target, index) => {
+      const settled = deletions[index];
+      return settled?.status !== "fulfilled" || !settled.value;
+    });
+
+    if (failed.length > 0) {
+      const failedIds = new Set(failed.map((t) => t.id));
+      const removed = post.targets.filter((t) => !failedIds.has(t.id));
+      try {
+        await db.$transaction([
+          db.postTarget.deleteMany({
+            where: { id: { in: removed.map((t) => t.id) } },
+          }),
+          db.post.update({
+            where: { id: post.id },
+            data: { status: getStatusForRemainingTargets(post.status, failed) },
+          }),
+        ]);
+      } catch (error) {
+        console.error("Post persistence reconciliation required:", {
+          postId: post.id,
+          removed: removed.map(({ platform, externalId }) => ({
+            platform,
+            externalId,
+          })),
+          error,
+        });
+        return {
+          success: false,
+          error: "Failed to save the delete result. Run Delete Post again.",
+        };
       }
+      revalidatePath("/");
+      revalidatePath("/posts");
+      revalidatePath(`/posts/${post.id}`);
+      const platforms = failed
+        .map((t) => PLATFORM_REGISTRY[t.platform].label)
+        .join(", ");
+      return {
+        success: false,
+        error: `Could not delete from ${platforms}. Try again, or use "Remove from Hub only" if the post is already gone there.`,
+      };
     }
+
     const parsedMedia = storedMediaUrlsSchema.safeParse(post.mediaUrls);
     await db.post.delete({ where: { id: parsedId.data } });
     if (parsedMedia.success) {
@@ -535,15 +574,7 @@ export async function deletePostTarget(
       }
     }
     const rest = post.targets.filter((t) => t.id !== parsed.data.targetId);
-    const published = rest.filter((t) => t.status === "PUBLISHED").length;
-    const nextStatus: PostStatus =
-      post.status === "DRAFT" || rest.length === 0
-        ? "DRAFT"
-        : published === rest.length
-          ? "PUBLISHED"
-          : published > 0
-            ? "PARTIAL"
-            : "FAILED";
+    const nextStatus = getStatusForRemainingTargets(post.status, rest);
 
     await db.$transaction([
       db.postTarget.delete({ where: { id: target.id } }),

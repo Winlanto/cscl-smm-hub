@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPost as createPostAction,
+  deletePost,
   deletePostTarget,
   editPublishedPost,
   unpublishPost,
@@ -11,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   postUpdate: vi.fn(),
   targetUpdate: vi.fn(),
   targetDelete: vi.fn(),
+  targetDeleteMany: vi.fn(),
+  postDelete: vi.fn(),
+  postFindMany: vi.fn(),
   transaction: vi.fn(),
   discordDelete: vi.fn(),
   telegramDelete: vi.fn(),
@@ -40,8 +44,14 @@ vi.mock("@/lib/db", () => ({
       create: mocks.postCreate,
       findUnique: mocks.findUnique,
       update: mocks.postUpdate,
+      delete: mocks.postDelete,
+      findMany: mocks.postFindMany,
     },
-    postTarget: { update: mocks.targetUpdate, delete: mocks.targetDelete },
+    postTarget: {
+      update: mocks.targetUpdate,
+      delete: mocks.targetDelete,
+      deleteMany: mocks.targetDeleteMany,
+    },
     $transaction: mocks.transaction,
   },
 }));
@@ -183,6 +193,134 @@ describe("unpublishPost", () => {
         "Failed to save the unpublish result. Run Unpublish to Draft again.",
     });
     expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe("deletePost", () => {
+  const fallbackHint =
+    'Try again, or use "Remove from Hub only" if the post is already gone there.';
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    const post = createPost();
+    mocks.findUnique.mockResolvedValue({
+      ...post,
+      targets: [
+        ...post.targets.map((target) => ({ ...target, status: "PUBLISHED" })),
+        {
+          id: "target-twitter",
+          platform: "TWITTER",
+          channelKey: "default",
+          externalId: null,
+          status: "FAILED",
+        },
+      ],
+    });
+    mocks.postFindMany.mockResolvedValue([]);
+    mocks.transaction.mockResolvedValue([]);
+    mocks.discordDelete.mockResolvedValue(true);
+    mocks.telegramDelete.mockResolvedValue(true);
+    mocks.getSocialAdapter.mockImplementation((platform: string) => ({
+      delete:
+        platform === "DISCORD" ? mocks.discordDelete : mocks.telegramDelete,
+    }));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function expectKept(removedIds: string[]) {
+    expect(mocks.targetDeleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: { in: removedIds } },
+    });
+    expect(mocks.postUpdate).toHaveBeenCalledExactlyOnceWith({
+      where: { id: "post-1" },
+      data: { status: "PUBLISHED" },
+    });
+    expect(mocks.postDelete).not.toHaveBeenCalled();
+    expect(mocks.deleteImageFromR2).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/posts/post-1");
+  }
+
+  it("deletes the post and its media when every external delete succeeds", async () => {
+    const result = await deletePost("post-1");
+
+    expect(result).toEqual({ success: true, data: { id: "post-1" } });
+    expect(mocks.discordDelete).toHaveBeenCalledExactlyOnceWith(
+      "discord-1",
+      "announcements",
+    );
+    expect(mocks.telegramDelete).toHaveBeenCalledExactlyOnceWith(
+      "42",
+      "default",
+    );
+    expect(mocks.postDelete).toHaveBeenCalledExactlyOnceWith({
+      where: { id: "post-1" },
+    });
+    expect(mocks.deleteImageFromR2).toHaveBeenCalledExactlyOnceWith(
+      "https://cdn.cscl.gg/images/banner.png",
+    );
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      name: "returns false",
+      fail: () => mocks.discordDelete.mockResolvedValue(false),
+    },
+    {
+      name: "throws",
+      fail: () => mocks.discordDelete.mockRejectedValue(new Error("offline")),
+    },
+    {
+      name: "is missing",
+      fail: () =>
+        mocks.getSocialAdapter.mockImplementation((platform: string) =>
+          platform === "TELEGRAM" ? { delete: mocks.telegramDelete } : null,
+        ),
+    },
+  ])(
+    "keeps only the failed target when one adapter $name",
+    async ({ fail }) => {
+      fail();
+
+      const result = await deletePost("post-1");
+
+      expect(result).toEqual({
+        success: false,
+        error: `Could not delete from Discord. ${fallbackHint}`,
+      });
+      expect(mocks.telegramDelete).toHaveBeenCalledTimes(1);
+      expectKept(["target-telegram", "target-twitter"]);
+    },
+  );
+
+  it("keeps every published target when all external deletes fail", async () => {
+    mocks.discordDelete.mockResolvedValue(false);
+    mocks.telegramDelete.mockResolvedValue(false);
+
+    const result = await deletePost("post-1");
+
+    expect(result).toEqual({
+      success: false,
+      error: `Could not delete from Discord, Telegram. ${fallbackHint}`,
+    });
+    expectKept(["target-twitter"]);
+  });
+
+  it("returns a safe error when saving a partial result fails", async () => {
+    mocks.telegramDelete.mockResolvedValue(false);
+    mocks.transaction.mockRejectedValue(new Error("P2002 internal detail"));
+
+    const result = await deletePost("post-1");
+
+    expect(result).toEqual({
+      success: false,
+      error: "Failed to save the delete result. Run Delete Post again.",
+    });
+    expect(mocks.postDelete).not.toHaveBeenCalled();
   });
 });
 
