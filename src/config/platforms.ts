@@ -41,7 +41,7 @@ export const PLATFORM_REGISTRY = {
     maxCharsWithMedia: 280,
     maxLines: null,
     supportsMarkdown: false,
-    // Free X API tier cannot edit tweets, so an edit deletes and reposts
+    // Tweets are not edited through the API, so an edit deletes and reposts
     editStrategy: "REPLACE_ON_EDIT",
   },
   FACEIT: {
@@ -68,6 +68,7 @@ export const ACTIVE_PLATFORMS = [
   "DISCORD",
   "TELEGRAM",
   "SITE",
+  "TWITTER",
 ] as const satisfies readonly Platform[];
 
 export type ActivePlatform = (typeof ACTIVE_PLATFORMS)[number];
@@ -217,6 +218,15 @@ export function formatPlatformText(
   const cleanTitle = title?.trim() ?? "";
   const cleanText = text.trim();
 
+  // X collapses runs of blank lines, so they are removed before counting and publishing
+  if (platform === "TWITTER") {
+    return [cleanTitle, cleanText]
+      .filter((part) => part.length > 0)
+      .join("\n\n")
+      .replace(/\r\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n");
+  }
+
   if (platform === "SITE" || cleanTitle.length === 0) {
     return cleanText;
   }
@@ -229,10 +239,6 @@ export function formatPlatformText(
       return cleanText.length > 0
         ? `**${cleanTitle}**\n\n${cleanText}`
         : `**${cleanTitle}**`;
-    case "TWITTER":
-      return cleanText.length > 0
-        ? `${cleanTitle}\n\n${cleanText}`
-        : cleanTitle;
     case "FACEIT":
       return cleanText.length > 0 ? `${cleanTitle}\n${cleanText}` : cleanTitle;
   }
@@ -308,6 +314,16 @@ function stripMarkdown(
   );
 }
 
+// X shortens every link with t.co, so a URL of any length counts as 23 characters
+const X_URL_LENGTH = 23;
+
+function countXCharacters(text: string): number {
+  return text.replace(/https?:\/\/\S+/g, (match) => {
+    const trailing = /[.,!?:;)]+$/.exec(match)?.[0] ?? "";
+    return "x".repeat(X_URL_LENGTH) + trailing;
+  }).length;
+}
+
 // Function to measure the character count for a specific platform, applying platform-specific rules for counting characters based on formatting and content
 function measurePlatformCharCount(
   platform: Platform,
@@ -318,8 +334,9 @@ function measurePlatformCharCount(
       return stripMarkdown(TELEGRAM_MARKDOWN_RULES, formattedText).length;
     case "SITE":
       return stripMarkdown(SITE_MARKDOWN_RULES, formattedText).length;
-    case "DISCORD":
     case "TWITTER":
+      return countXCharacters(formattedText);
+    case "DISCORD":
     case "FACEIT":
       return formattedText.length;
   }

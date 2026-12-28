@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
   isActivePostCategory: vi.fn(),
 }));
 
-// X and FACEIT have no adapters yet, so they are enabled here to exercise REPLACE_ON_EDIT
+// Adapters are mocked here; FACEIT has none yet, so the platform list is fixed to exercise REPLACE_ON_EDIT
 vi.mock("@/config/platforms", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/config/platforms")>()),
   ACTIVE_PLATFORMS: ["DISCORD", "TELEGRAM", "TWITTER", "FACEIT"],
@@ -205,7 +205,6 @@ describe("editPublishedPost", () => {
       targets: [
         { platform: "DISCORD", content: "new discord" },
         {
-          // @ts-expect-error TWITTER is mocked as active; it has no adapter yet
           platform: "TWITTER",
           content: twitterContent,
           ...(recreate === undefined ? {} : { recreate }),
@@ -221,7 +220,6 @@ describe("editPublishedPost", () => {
       hasMedia: false,
       targets: [
         { platform: "DISCORD", content: "old" },
-        // @ts-expect-error TWITTER is mocked as active; it has no adapter yet
         { platform: "TWITTER", content: "old" },
       ],
     });
@@ -413,7 +411,6 @@ describe("editPublishedPost", () => {
       category: "ANNOUNCEMENTS",
       isSponsored: true,
       hasMedia: false,
-      // @ts-expect-error TWITTER is mocked as active; it has no adapter yet
       targets: [{ platform: "TWITTER", content: "old" }],
     });
 

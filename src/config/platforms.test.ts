@@ -66,3 +66,62 @@ describe("CSCL Website limits", () => {
     expect(limits.charCount).toBe("Head\nbold\nlabel\nhttps://a.gg".length);
   });
 });
+
+describe("X (Twitter) limits", () => {
+  const count = (text: string) =>
+    evaluatePlatformLimits({ platform: "TWITTER", text }).charCount;
+
+  it("is an active platform", () => {
+    expect(ACTIVE_PLATFORMS).toContain("TWITTER");
+  });
+
+  it("counts every URL as 23 characters", () => {
+    const long = `https://cscl.gg/t?utm_source=${"a".repeat(300)}`;
+
+    expect(count(long)).toBe(23);
+    expect(count("http://a.gg")).toBe(23);
+    expect(count(`A ${long} B https://b.gg`)).toBe(2 + 23 + 3 + 23);
+    expect(
+      evaluatePlatformLimits({ platform: "TWITTER", text: long }).isValid,
+    ).toBe(true);
+  });
+
+  it("counts trailing sentence punctuation outside the URL", () => {
+    expect(count("(https://cscl.gg/a).")).toBe(1 + 23 + 2);
+    expect(count("https://cscl.gg/a?!")).toBe(23 + 2);
+  });
+
+  it("joins title and text as plain text and enforces 280 characters", () => {
+    const limits = evaluatePlatformLimits({
+      platform: "TWITTER",
+      title: "Title",
+      text: "a".repeat(274),
+    });
+
+    expect(limits.formattedText.startsWith("Title\n\n")).toBe(true);
+    expect(limits.charCount).toBe(281);
+    expect(limits.isValid).toBe(false);
+  });
+});
+
+describe("X (Twitter) line breaks", () => {
+  const text = "One\r\nTwo\r\n\r\n\r\n\r\nThree\n\n\nFour";
+
+  it("normalizes CRLF and collapses blank lines, with or without a title", () => {
+    const expected = "One\nTwo\n\nThree\n\nFour";
+    const limits = evaluatePlatformLimits({ platform: "TWITTER", text });
+
+    expect(limits.formattedText).toBe(expected);
+    expect(limits.charCount).toBe(expected.length);
+    expect(
+      evaluatePlatformLimits({ platform: "TWITTER", title: "Title", text })
+        .formattedText,
+    ).toBe(`Title\n\n${expected}`);
+  });
+
+  it("leaves other platforms unchanged", () => {
+    expect(
+      evaluatePlatformLimits({ platform: "DISCORD", text }).formattedText,
+    ).toBe(text);
+  });
+});

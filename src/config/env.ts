@@ -6,6 +6,11 @@ const DEFAULT_CSCL_OPEN_API_URL = "https://api.nvassiljev.com/cscl/v1/open";
 const blankToUndefined = (value: unknown) =>
   typeof value === "string" && value.trim().length === 0 ? undefined : value;
 
+const optionalSecret = z.preprocess(
+  blankToUndefined,
+  z.string().trim().min(1).optional(),
+);
+
 // This file defines the environment variable schema using Zod and validates the environment variables at runtime. It ensures that all required environment variables are present and correctly formatted, throwing an error if any validation fails.
 const envSchema = z.object({
   NODE_ENV: z
@@ -87,6 +92,17 @@ const envSchema = z.object({
   CSCL_OPEN_API_KEY: z.preprocess(
     blankToUndefined,
     z.string().trim().min(1).optional(),
+  ),
+  // Optional for the same reason; the TWITTER adapter reports them when missing
+  BUFFER_API_KEY: optionalSecret,
+  BUFFER_ORGANIZATION_ID: optionalSecret,
+  BUFFER_X_CHANNEL_ID: optionalSecret,
+  X_CLIENT_ID: optionalSecret,
+  X_CLIENT_SECRET: optionalSecret,
+  // Token file written by `npm run x:auth` and rotated by the TWITTER adapter
+  X_OAUTH_TOKEN_PATH: z.preprocess(
+    blankToUndefined,
+    z.string().trim().min(1).default(".data/x-oauth.json"),
   ),
 });
 

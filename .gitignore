@@ -43,6 +43,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Local OAuth token files (scripts/x-auth.mjs)
+.data/
+
 # Generated Prisma Client
 /src/generated/prisma
 .claude/*

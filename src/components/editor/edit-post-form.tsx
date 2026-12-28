@@ -80,6 +80,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
         DISCORD: initialTargetContents.DISCORD ?? "",
         TELEGRAM: initialTargetContents.TELEGRAM ?? "",
         SITE: initialTargetContents.SITE ?? "",
+        TWITTER: initialTargetContents.TWITTER ?? "",
       },
       discordChannelKey: initialDiscordTarget?.channelKey ?? "announcements",
     },

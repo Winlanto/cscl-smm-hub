@@ -59,6 +59,7 @@ export function usePostEditorForm({
         DISCORD: initialValues?.targetContents?.DISCORD ?? "",
         TELEGRAM: initialValues?.targetContents?.TELEGRAM ?? "",
         SITE: initialValues?.targetContents?.SITE ?? "",
+        TWITTER: initialValues?.targetContents?.TWITTER ?? "",
       },
       discordChannelKey: normalizedChannelKey,
     },
