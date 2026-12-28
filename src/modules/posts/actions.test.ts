@@ -130,6 +130,7 @@ describe("unpublishPost", () => {
     });
     expectPostStatus("DRAFT");
     expect(mocks.deleteImageFromR2).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/");
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/posts/post-1");
   });
 
@@ -241,6 +242,7 @@ describe("deletePost", () => {
     });
     expect(mocks.postDelete).not.toHaveBeenCalled();
     expect(mocks.deleteImageFromR2).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/");
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/posts/post-1");
   }
 
@@ -387,6 +389,7 @@ describe("deletePostTarget", () => {
         data: { status: expected },
       });
       expect(mocks.transaction).toHaveBeenCalledTimes(1);
+      expect(mocks.revalidatePath).toHaveBeenCalledWith("/");
       expect(mocks.revalidatePath).toHaveBeenCalledWith("/posts/post-1");
     },
   );

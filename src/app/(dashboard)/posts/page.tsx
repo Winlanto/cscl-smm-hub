@@ -3,6 +3,8 @@ import Link from "next/link";
 import ErrorAlert from "@/components/editor/error-alert";
 import PostsList from "@/components/posts/posts-list";
 
+export const dynamic = "force-dynamic";
+
 export default async function PostsPage() {
   const result = await getPosts();
 

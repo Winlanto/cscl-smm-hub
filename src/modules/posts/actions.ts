@@ -214,6 +214,7 @@ async function publishPostTargets(
   ]);
 
   const failedWrites = writes.filter((w) => w.status === "rejected");
+  revalidatePath("/");
   revalidatePath("/posts");
   revalidatePath(`/posts/${post.id}`);
 
@@ -278,6 +279,7 @@ export async function createPost(
 
     // If the intent is "draft", we simply return the post ID and revalidate the posts path.
     if (parsed.data.intent === "draft") {
+      revalidatePath("/");
       revalidatePath("/posts");
       revalidatePath(`/posts/${post.id}`);
       return { success: true, data: { id: post.id } };
@@ -420,6 +422,7 @@ export async function updateDraftPost(
     await cleanupUnusedR2Media(removedUrls);
 
     if (parsed.data.intent === "draft") {
+      revalidatePath("/");
       revalidatePath("/posts");
       revalidatePath(`/posts/${updatedPost.id}`);
       return { success: true, data: { id: updatedPost.id } };
@@ -521,6 +524,7 @@ export async function deletePost(
     if (parsedMedia.success) {
       await cleanupUnusedR2Media(parsedMedia.data);
     }
+    revalidatePath("/");
     revalidatePath("/posts");
     revalidatePath(`/posts/${post.id}`);
     return { success: true, data: { id: post.id } };
@@ -580,6 +584,7 @@ export async function deletePostTarget(
       db.postTarget.delete({ where: { id: target.id } }),
       db.post.update({ where: { id: post.id }, data: { status: nextStatus } }),
     ]);
+    revalidatePath("/");
     revalidatePath("/posts");
     revalidatePath(`/posts/${post.id}`);
     return { success: true, data: { postId: post.id } };
@@ -896,6 +901,7 @@ export async function editPublishedPost(
         : []),
     ]);
 
+    revalidatePath("/");
     revalidatePath("/posts");
     revalidatePath(`/posts/${post.id}`);
 

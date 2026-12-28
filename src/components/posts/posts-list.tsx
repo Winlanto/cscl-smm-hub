@@ -14,9 +14,7 @@ import StatusBadge, {
 } from "@/components/posts/status-badge";
 
 type StatusFilter = "ALL" | "DRAFT" | "PUBLISHED" | "ATTENTION";
-type CategoryFilter =
-  | (typeof POST_CATEGORIES)[number]["key"]
-  | "ALL";
+type CategoryFilter = (typeof POST_CATEGORIES)[number]["key"] | "ALL";
 type PlatformFilter = (typeof ACTIVE_PLATFORMS)[number] | "ALL";
 
 const createdAtFormatter = new Intl.DateTimeFormat("en", {
@@ -87,8 +85,14 @@ function getPreview(content: string): string {
     .replace(/&rdquo;/gi, "”")
     .replace(/&#(\d+);|&#x([0-9a-fA-F]+);/gi, decodeNumericEntity)
     .replace(/&amp;/gi, "&")
-    .replace(/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*$/gm, "")
-    .replace(/^[ \t]{0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*$/gm, "")
+    .replace(
+      /^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*$/gm,
+      "",
+    )
+    .replace(
+      /^[ \t]{0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*$/gm,
+      "",
+    )
     .replace(/(^|\n)[ \t]{0,3}[-*+][ \t]+\[[ xX]\][ \t]*/g, "$1")
     .replace(/\|/g, " ")
     .replace(/(^|\n)[ \t]{0,3}#{1,6}[ \t]+/g, "$1")
@@ -170,7 +174,11 @@ export default function PostsList({ posts }: PostsListProps) {
         aria-label="Filter posts"
         className="@container flex flex-col gap-4 rounded-xl border border-border bg-surface p-4 sm:p-6"
       >
-        <div className="grid grid-cols-2 gap-2 @md:flex @md:flex-wrap" role="group" aria-label="Status">
+        <div
+          className="grid grid-cols-2 gap-2 @md:flex @md:flex-wrap"
+          role="group"
+          aria-label="Status"
+        >
           {STATUS_FILTERS.map((filter) => (
             <button
               key={filter.value}
@@ -335,12 +343,7 @@ export default function PostsList({ posts }: PostsListProps) {
                           stroke="currentColor"
                           strokeWidth="1.5"
                         />
-                        <circle
-                          cx="9"
-                          cy="10"
-                          r="1.5"
-                          fill="currentColor"
-                        />
+                        <circle cx="9" cy="10" r="1.5" fill="currentColor" />
                         <path
                           d="m5 17 4.5-4 3 2.5 2.5-2 4 3.5"
                           stroke="currentColor"
@@ -353,7 +356,7 @@ export default function PostsList({ posts }: PostsListProps) {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <h2 className="break-words text-base font-semibold text-foreground">
+                    <h2 className="wrap-break-word text-base font-semibold text-foreground">
                       {title}
                     </h2>
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -375,7 +378,7 @@ export default function PostsList({ posts }: PostsListProps) {
                         {createdAtFormatter.format(post.createdAt)}
                       </time>
                     </div>
-                    <p className="mt-2 line-clamp-2 break-words text-sm text-muted">
+                    <p className="mt-2 line-clamp-2 wrap-break-word text-sm text-muted">
                       {preview || "No text yet"}
                     </p>
                     <div className="mt-2.5 flex flex-wrap gap-1.5">

@@ -89,10 +89,7 @@ const envSchema = z.object({
       .transform((url) => url.replace(/\/+$/, "")),
   ),
   // Optional so local dev, tests and CI builds run without the secret; the SITE adapter reports it when missing
-  CSCL_OPEN_API_KEY: z.preprocess(
-    blankToUndefined,
-    z.string().trim().min(1).optional(),
-  ),
+  CSCL_OPEN_API_KEY: optionalSecret,
   // Optional for the same reason; the TWITTER adapter reports them when missing
   BUFFER_API_KEY: optionalSecret,
   BUFFER_ORGANIZATION_ID: optionalSecret,

@@ -7,6 +7,8 @@ import StatusBadge, {
 import { getPosts, type PostWithTargets } from "@/modules/posts/actions";
 import { getSocialAdapter } from "@/services/social";
 
+export const dynamic = "force-dynamic";
+
 const ALL_PLATFORMS = [
   "DISCORD",
   "TELEGRAM",
