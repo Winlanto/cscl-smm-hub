@@ -523,6 +523,100 @@ describe("telegramAdapter.delete", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
+  it("treats MESSAGE_ID_INVALID as already deleted without probing", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(
+          '{"ok":false,"description":"Bad Request: MESSAGE_ID_INVALID"}',
+          { status: 400 },
+        ),
+      );
+
+    const result = await deleteTelegram("789");
+
+    expect(result).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  describe("when Telegram reports that the message can't be deleted", () => {
+    const cannotDelete = () =>
+      new Response(
+        '{"ok":false,"description":"Bad Request: message can\'t be deleted"}',
+        { status: 400 },
+      );
+
+    it.each([
+      {
+        name: "message to edit not found",
+        status: 400,
+        body: '{"ok":false,"description":"Bad Request: message to edit not found"}',
+        expected: true,
+      },
+      {
+        name: "MESSAGE_ID_INVALID",
+        status: 400,
+        body: '{"ok":false,"description":"Bad Request: MESSAGE_ID_INVALID"}',
+        expected: true,
+      },
+      { name: "HTTP 404", status: 404, body: null, expected: true },
+      {
+        name: "message is not modified (still live)",
+        status: 400,
+        body: '{"ok":false,"description":"Bad Request: message is not modified"}',
+        expected: false,
+      },
+      {
+        name: "HTTP 200 (still live)",
+        status: 200,
+        body: '{"ok":true,"result":{"message_id":789}}',
+        expected: false,
+      },
+      {
+        name: "a non-JSON HTTP 400",
+        status: 400,
+        body: "Bad Request",
+        expected: false,
+      },
+    ])(
+      "returns $expected when the probe responds with $name",
+      async ({ status, body, expected }) => {
+        const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+        const fetchSpy = vi
+          .spyOn(globalThis, "fetch")
+          .mockResolvedValueOnce(cannotDelete())
+          .mockResolvedValueOnce(new Response(body, { status }));
+
+        const result = await deleteTelegram("789");
+
+        expect(result).toBe(expected);
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+        expect(fetchSpy).toHaveBeenLastCalledWith(
+          "https://api.telegram.org/bottest-token/editMessageReplyMarkup",
+          expect.objectContaining({
+            method: "POST",
+            body: JSON.stringify({ chat_id: "test-chat", message_id: 789 }),
+            signal: expect.any(AbortSignal),
+          }),
+        );
+        expect(timeoutSpy).toHaveBeenCalledTimes(2);
+        expect(timeoutSpy).toHaveBeenLastCalledWith(10000);
+      },
+    );
+
+    it("returns false when the probe fails on the network", async () => {
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(cannotDelete())
+        .mockRejectedValueOnce(new Error("offline"));
+
+      const result = await deleteTelegram("789");
+
+      expect(result).toBe(false);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("returns false when the API confirms the message was not deleted", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response('{"ok":true,"result":false}', { status: 200 }),
@@ -536,7 +630,7 @@ describe("telegramAdapter.delete", () => {
   it.each([
     {
       status: 400,
-      body: '{"ok":false,"description":"Bad Request: message can\'t be deleted"}',
+      body: '{"ok":false,"description":"Bad Request: chat not found"}',
     },
     {
       status: 500,

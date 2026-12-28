@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createPost as createPostAction,
+  deletePostTarget,
   editPublishedPost,
   unpublishPost,
 } from "./actions";
@@ -9,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
   postUpdate: vi.fn(),
   targetUpdate: vi.fn(),
+  targetDelete: vi.fn(),
   transaction: vi.fn(),
   discordDelete: vi.fn(),
   telegramDelete: vi.fn(),
@@ -39,7 +41,7 @@ vi.mock("@/lib/db", () => ({
       findUnique: mocks.findUnique,
       update: mocks.postUpdate,
     },
-    postTarget: { update: mocks.targetUpdate },
+    postTarget: { update: mocks.targetUpdate, delete: mocks.targetDelete },
     $transaction: mocks.transaction,
   },
 }));
@@ -181,6 +183,101 @@ describe("unpublishPost", () => {
         "Failed to save the unpublish result. Run Unpublish to Draft again.",
     });
     expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe("deletePostTarget", () => {
+  const input = { postId: "post-1", targetId: "target-telegram" };
+
+  function mockPost(otherStatuses: string[], postStatus = "PUBLISHED") {
+    mocks.findUnique.mockResolvedValue({
+      id: "post-1",
+      status: postStatus,
+      targets: [
+        {
+          id: "target-telegram",
+          platform: "TELEGRAM",
+          channelKey: "default",
+          externalId: "42",
+          status: "PUBLISHED",
+        },
+        ...otherStatuses.map((status, index) => ({
+          id: `target-other-${index}`,
+          platform: index === 0 ? "DISCORD" : "TWITTER",
+          channelKey: "default",
+          externalId: status === "PUBLISHED" ? `other-${index}` : null,
+          status,
+        })),
+      ],
+    });
+  }
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockPost(["PUBLISHED"]);
+    mocks.transaction.mockResolvedValue([]);
+    mocks.getSocialAdapter.mockReturnValue({ delete: mocks.telegramDelete });
+  });
+
+  it.each([
+    { others: ["PUBLISHED"], postStatus: "PARTIAL", expected: "PUBLISHED" },
+    {
+      others: ["PUBLISHED", "FAILED"],
+      postStatus: "PARTIAL",
+      expected: "PARTIAL",
+    },
+    { others: ["FAILED"], postStatus: "PARTIAL", expected: "FAILED" },
+    { others: [], postStatus: "PUBLISHED", expected: "DRAFT" },
+  ])(
+    "removes only the Hub record and sets $expected when $others remain",
+    async ({ others, postStatus, expected }) => {
+      mockPost(others, postStatus);
+
+      const result = await deletePostTarget({
+        ...input,
+        skipExternalDelete: true,
+      });
+
+      expect(result).toEqual({ success: true, data: { postId: "post-1" } });
+      expect(mocks.getSocialAdapter).not.toHaveBeenCalled();
+      expect(mocks.telegramDelete).not.toHaveBeenCalled();
+      expect(mocks.targetDelete).toHaveBeenCalledExactlyOnceWith({
+        where: { id: "target-telegram" },
+      });
+      expect(mocks.postUpdate).toHaveBeenCalledExactlyOnceWith({
+        where: { id: "post-1" },
+        data: { status: expected },
+      });
+      expect(mocks.transaction).toHaveBeenCalledTimes(1);
+      expect(mocks.revalidatePath).toHaveBeenCalledWith("/posts/post-1");
+    },
+  );
+
+  it("deletes externally by default and keeps the target when that fails", async () => {
+    mocks.telegramDelete.mockResolvedValue(false);
+
+    const result = await deletePostTarget(input);
+
+    expect(result).toEqual({
+      success: false,
+      error: "Failed to delete post from TELEGRAM.",
+    });
+    expect(mocks.telegramDelete).toHaveBeenCalledWith("42", "default");
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects a target that does not belong to the post", async () => {
+    const result = await deletePostTarget({
+      ...input,
+      targetId: "target-missing",
+      skipExternalDelete: true,
+    });
+
+    expect(result).toEqual({
+      success: false,
+      error: "Post or target not found.",
+    });
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 });
 

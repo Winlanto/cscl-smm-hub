@@ -37,7 +37,7 @@ export default function PostDetailsFields({
           maxLength={100}
           value={title}
           onChange={(event) => onTitleChange(event.target.value)}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+          className="h-10 rounded-md border border-border bg-background px-3 py-0 text-sm text-foreground outline-none focus:border-primary"
         />
         <span className="text-right text-xs text-muted tabular-nums">
           {title.length}/100
@@ -63,7 +63,7 @@ export default function PostDetailsFields({
             );
             if (selectedCategory) onCategoryChange(selectedCategory.key);
           }}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+          className="h-10 rounded-md border border-border bg-background px-3 py-0 text-sm text-foreground outline-none focus:border-primary"
         >
           {POST_CATEGORIES.map((postCategory) => (
             <option
@@ -77,7 +77,7 @@ export default function PostDetailsFields({
           ))}
         </select>
         </div>
-        <label className="flex min-h-10 items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground">
+        <label className="flex h-10 items-center gap-2 rounded-md border border-border bg-background px-3 py-0 text-sm text-foreground">
           <input
             type="checkbox"
             checked={isSponsored}

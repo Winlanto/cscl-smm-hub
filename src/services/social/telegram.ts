@@ -31,6 +31,36 @@ function parseTelegramMessageId(externalId: string): number | null {
   return Number.isSafeInteger(id) ? id : null;
 }
 
+// Telegram refuses to delete messages older than 48h even when an admin already removed them manually.
+// A no-op markup edit tells the two cases apart: only an explicit "not found" proves the message is gone.
+async function isTelegramMessageGone(messageId: number): Promise<boolean> {
+  try {
+    const response = await fetch(
+      `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/editMessageReplyMarkup`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: env.TELEGRAM_CHAT_ID,
+          message_id: messageId,
+        }),
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    if (response.status === 404) return true;
+    const rawResponse: unknown = await response.json().catch(() => null);
+    const description =
+      telegramErrorSchema.safeParse(rawResponse).data?.description;
+    return (
+      response.status === 400 &&
+      description !== undefined &&
+      /message to edit not found|MESSAGE_ID_INVALID/i.test(description)
+    );
+  } catch {
+    return false;
+  }
+}
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")
@@ -282,14 +312,25 @@ export const telegramAdapter: SocialPlatformAdapter = {
       });
       if (response.status === 404) return true;
       const rawResponse: unknown = await response.json().catch(() => null);
-      if (response.ok)
-        return telegramDeleteSchema.safeParse(rawResponse).success;
-      const parsed = telegramErrorSchema.safeParse(rawResponse);
-      return (
-        response.status === 400 &&
-        parsed.success &&
-        /message to delete not found/i.test(parsed.data.description)
-      );
+      if (
+        response.ok &&
+        telegramDeleteSchema.safeParse(rawResponse).success
+      ) {
+        return true;
+      }
+      const description =
+        telegramErrorSchema.safeParse(rawResponse).data?.description;
+      if (response.status === 400 && description !== undefined) {
+        if (
+          /message to delete not found|MESSAGE_ID_INVALID/i.test(description)
+        ) {
+          return true;
+        }
+        if (/message can't be deleted/i.test(description)) {
+          return await isTelegramMessageGone(messageId);
+        }
+      }
+      return false;
     } catch {
       return false;
     }

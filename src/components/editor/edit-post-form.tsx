@@ -98,6 +98,9 @@ export default function EditPostForm({ post }: EditPostFormProps) {
   const [dangerAction, setDangerAction] = useState<
     "unpublish" | "delete" | null
   >(null);
+  const [failedDeleteTargetIds, setFailedDeleteTargetIds] = useState<string[]>(
+    [],
+  );
   const [showPublishConfirmation, setShowPublishConfirmation] = useState(false);
   const [recreateByPlatform, setRecreateByPlatform] = useState<
     Partial<Record<ActivePlatform, boolean>>
@@ -280,11 +283,14 @@ export default function EditPostForm({ post }: EditPostFormProps) {
     targetId: string,
     platform: Platform,
     isPublished: boolean,
+    skipExternalDelete = false,
   ) => {
     const platformLabel = PLATFORM_REGISTRY[platform].label;
-    const confirmation = isPublished
-      ? `Delete this post from ${platformLabel}? This cannot be undone.`
-      : `Remove the ${platformLabel} platform from this post?`;
+    const confirmation = skipExternalDelete
+      ? `Remove this post from the Hub only? Nothing will be deleted on ${platformLabel}, so the post may still be live there and the Hub will no longer be able to edit or delete it.`
+      : isPublished
+        ? `Delete this post from ${platformLabel}? This cannot be undone.`
+        : `Remove the ${platformLabel} platform from this post?`;
     if (!window.confirm(confirmation) || isBusyRef.current) return;
 
     isBusyRef.current = true;
@@ -294,9 +300,15 @@ export default function EditPostForm({ post }: EditPostFormProps) {
       const result = await deletePostTarget({
         postId: post.id,
         targetId,
+        skipExternalDelete,
       });
       if (!result.success) {
         setError(result.error);
+        if (isPublished) {
+          setFailedDeleteTargetIds((current) =>
+            current.includes(targetId) ? current : [...current, targetId],
+          );
+        }
         return;
       }
       if (isActivePlatform(platform)) {
@@ -608,6 +620,10 @@ export default function EditPostForm({ post }: EditPostFormProps) {
                 target.platform,
                 target.status === "PUBLISHED",
               );
+            }}
+            failedDeleteTargetIds={failedDeleteTargetIds}
+            onRemoveFromHub={(target) => {
+              void handleDeleteTarget(target.id, target.platform, true, true);
             }}
           />
         </section>

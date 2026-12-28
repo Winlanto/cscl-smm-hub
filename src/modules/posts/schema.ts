@@ -243,6 +243,8 @@ export type EditPublishedPostData = z.output<typeof editPublishedPostSchema>;
 export const deletePostTargetSchema = z.object({
   postId: postIdSchema,
   targetId: postIdSchema,
+  // Removes only the Hub record; the external post is never contacted and may still be live
+  skipExternalDelete: z.boolean().default(false),
 });
 
 export type DeletePostTargetInput = z.input<typeof deletePostTargetSchema>;

@@ -457,6 +457,7 @@ describe("deletePostTargetSchema", () => {
       expect(result.data).toEqual({
         postId: VALID_UUID,
         targetId: VALID_UUID,
+        skipExternalDelete: false,
       });
     }
   });

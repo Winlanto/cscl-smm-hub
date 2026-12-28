@@ -494,7 +494,7 @@ export async function deletePost(
   }
 }
 
-// Action to delete a specific target from a post. It validates the input, checks if the post and target exist, and attempts to delete the target from the appropriate social platform if it was published. It then updates the post's status based on the remaining targets and cleans up any unused media files.
+// Action to delete a specific target from a post. It validates the input, checks if the post and target exist, and attempts to delete the target from the appropriate social platform if it was published (unless skipExternalDelete is set). It then updates the post's status based on the remaining targets and cleans up any unused media files.
 export async function deletePostTarget(
   input: DeletePostTargetInput,
 ): Promise<ActionResult<{ postId: string }>> {
@@ -511,7 +511,11 @@ export async function deletePostTarget(
     if (!post || !target) {
       return { success: false, error: "Post or target not found." };
     }
-    if (target.status === "PUBLISHED" && target.externalId) {
+    if (
+      !parsed.data.skipExternalDelete &&
+      target.status === "PUBLISHED" &&
+      target.externalId
+    ) {
       const adapter = getSocialAdapter(target.platform);
       if (!adapter) {
         return {

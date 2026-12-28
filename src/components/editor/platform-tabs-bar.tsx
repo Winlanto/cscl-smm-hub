@@ -48,9 +48,11 @@ export default function PlatformTabsBar({
         return (
           <div
             key={platform}
-            className={`flex shrink-0 min-w-[152px] snap-start items-stretch gap-2 rounded-lg border p-2 ${
+            className={`flex shrink-0 min-w-[152px] snap-start items-stretch rounded-lg border ${
               !isEnabled
-                ? "border-border/60 bg-background/60 opacity-55"
+                ? `border-border/60 bg-background/60 opacity-55 ${
+                    isLocked ? "" : "hover:border-primary/40 hover:opacity-80"
+                  }`
                 : isSelected
                   ? isInvalid
                     ? "border-danger bg-danger/10"
@@ -70,28 +72,28 @@ export default function PlatformTabsBar({
                   event.stopPropagation();
                   onPlatformToggle(platform, !isEnabled);
                 }}
-                className={`my-auto flex h-4 w-4 shrink-0 items-center justify-center rounded border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                  isEnabled
-                    ? "border-primary bg-primary text-background"
-                    : "border-border bg-background"
-                }`}
+                className="flex shrink-0 cursor-pointer items-center justify-center rounded-l-lg px-3 hover:bg-primary/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
               >
-                {isEnabled ? (
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    className="h-3 w-3"
-                  >
-                    <path
-                      d="m3.5 8 3 3 6-6"
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="2"
-                    />
-                  </svg>
-                ) : null}
+                <span
+                  aria-hidden="true"
+                  className={`flex h-4 w-4 items-center justify-center rounded border ${
+                    isEnabled
+                      ? "border-primary bg-primary text-background"
+                      : "border-border bg-background"
+                  }`}
+                >
+                  {isEnabled ? (
+                    <svg viewBox="0 0 16 16" fill="none" className="h-3 w-3">
+                      <path
+                        d="m3.5 8 3 3 6-6"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                      />
+                    </svg>
+                  ) : null}
+                </span>
               </button>
             ) : null}
             <button
@@ -103,9 +105,14 @@ export default function PlatformTabsBar({
                   : undefined
               }
               data-platform-view
-              disabled={!isEnabled && !isLocked}
+              disabled={!isEnabled && isLocked}
               onClick={() => {
-                if (isEnabled || isLocked) onPlatformSelect(platform);
+                if (isEnabled) {
+                  onPlatformSelect(platform);
+                } else {
+                  // Enabling a platform also selects its tab in the parent form
+                  onPlatformToggle(platform, true);
+                }
               }}
               onKeyDown={(event) => {
                 if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
@@ -135,7 +142,9 @@ export default function PlatformTabsBar({
                   }
                 }
               }}
-              className="flex min-w-0 flex-1 flex-col items-start justify-center gap-1 text-left text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed"
+              className={`flex min-w-0 flex-1 cursor-pointer flex-col items-start justify-center gap-1 py-2 pr-2 text-left text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed ${
+                isLocked ? "rounded-lg pl-2" : "rounded-r-lg pl-1"
+              }`}
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate">{config.label}</span>
