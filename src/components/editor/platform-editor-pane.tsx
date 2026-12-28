@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import Checkbox from "@/components/editor/checkbox";
 import {
   DISCORD_CHANNELS,
   getDiscordChannelByKey,
@@ -188,12 +189,10 @@ export default function PlatformEditorPane({
       {onRecreateChange ? (
         <div className="mt-3">
           <label className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={recreate}
               disabled={isSubmitting}
-              onChange={(event) => onRecreateChange(event.target.checked)}
-              className="size-4 accent-primary"
+              onChange={onRecreateChange}
             />
             Recreate post
           </label>

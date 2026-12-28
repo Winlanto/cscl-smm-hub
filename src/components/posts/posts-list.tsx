@@ -8,6 +8,7 @@ import {
   POST_CATEGORIES,
 } from "@/config/platforms";
 import type { PostWithTargets } from "@/modules/posts/actions";
+import Checkbox from "@/components/editor/checkbox";
 import StatusBadge, {
   PlatformStatusChip,
 } from "@/components/posts/status-badge";
@@ -219,12 +220,7 @@ export default function PostsList({ posts }: PostsListProps) {
           </label>
 
           <label className="col-span-full flex h-10 min-w-0 self-end items-center gap-2 rounded-md border border-border bg-background px-3 text-sm text-foreground sm:col-span-1">
-            <input
-              type="checkbox"
-              checked={sponsoredOnly}
-              onChange={(event) => setSponsoredOnly(event.target.checked)}
-              className="h-4 w-4 accent-primary"
-            />
+            <Checkbox checked={sponsoredOnly} onChange={setSponsoredOnly} />
             Sponsored
           </label>
 

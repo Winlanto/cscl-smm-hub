@@ -43,7 +43,7 @@ export default function PostSubmitControls({
           type="button"
           disabled={!canPublish || isSubmitting}
           onClick={() => onShowPublishConfirmationChange(true)}
-          className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary-hover sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
         >
           Publish Now
         </button>
@@ -84,7 +84,7 @@ export default function PostSubmitControls({
                 type="button"
                 disabled={!canPublish || isSubmitting}
                 onClick={onConfirmPublish}
-                className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary-hover sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Confirm Publish
               </button>

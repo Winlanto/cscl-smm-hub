@@ -223,11 +223,12 @@ export default function EditPostForm({ post }: EditPostFormProps) {
             id: post.id,
             title: trimmedTitle,
             category,
-          isSponsored,
+            isSponsored,
             targets: enabledPlatforms.map((platform) => ({
               platform,
-            content: (targetContents?.[platform] ?? "").trim(),
-            channelKey: platform === "DISCORD" ? discordChannelKey : "default",
+              content: (targetContents?.[platform] ?? "").trim(),
+              channelKey:
+                platform === "DISCORD" ? discordChannelKey : "default",
             })),
             mediaUrls,
             intent,
@@ -441,14 +442,16 @@ export default function EditPostForm({ post }: EditPostFormProps) {
           disabled={isBusy}
           className="flex w-full min-w-0 max-w-full flex-col gap-5 border-0 p-0"
         >
-          {!isDraft ? (
-            <p className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">
-              Banner, Discord channel and platform toggles are locked after a post
-              leaves DRAFT.
-              PUBLISHED platform content can be updated in place; remove a
-              platform using its action in Platform Delivery.
+          <div>
+            <h2 className="text-lg font-semibold text-foreground">
+              Post Content
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              {isDraft
+                ? "Edit the draft, then save it or publish it to the enabled platforms."
+                : "Banner, Discord channel and platform toggles are locked after a post leaves DRAFT. PUBLISHED platform content can be updated in place; remove a platform using its action in Platform Delivery."}
             </p>
-          ) : null}
+          </div>
 
           <PostDetailsFields
             title={title}
@@ -523,7 +526,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
               }
             />
             {!isDraft && hasUnsupportedPublishedTarget ? (
-              <p className="text-sm text-warning">
+              <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
                 This post has a published platform that is not currently
                 editable from the active platform tabs.
               </p>
@@ -563,7 +566,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
                   type="button"
                   disabled={!canSave || enabledPlatforms.length === 0 || isBusy}
                   onClick={() => setShowPublishConfirmation(true)}
-                  className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
+                  className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary-hover sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Publish Now
                 </button>
@@ -572,7 +575,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
               <button
                 type="submit"
                 disabled={!canSave || isBusy}
-                className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary-hover sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isBusy ? "Saving..." : "Save Changes"}
               </button>
@@ -618,7 +621,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
                 onClick={() => {
                   void savePost("publish");
                 }}
-                className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary/80 sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-md bg-primary px-4 py-2 text-sm font-semibold text-background transition-colors hover:bg-primary-hover sm:w-auto disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Confirm Publish
               </button>
@@ -628,7 +631,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
       ) : null}
 
       {post.status !== "DRAFT" ? (
-        <section className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-4 sm:p-6">
+        <section className="flex min-w-0 flex-col gap-5 rounded-xl border border-border bg-surface p-4 sm:p-6">
           <div>
             <h2 className="text-lg font-semibold text-foreground">
               Platform Delivery
@@ -658,8 +661,13 @@ export default function EditPostForm({ post }: EditPostFormProps) {
           />
         </section>
       ) : null}
-      <section className="flex min-w-0 flex-col gap-4 rounded-xl border border-danger/40 bg-surface p-4 sm:p-6">
-        <h2 className="text-lg font-semibold text-danger">Danger Zone</h2>
+      <section className="flex min-w-0 flex-col gap-5 rounded-xl border border-danger/40 bg-surface p-4 sm:p-6">
+        <div>
+          <h2 className="text-lg font-semibold text-danger">Danger Zone</h2>
+          <p className="mt-1 text-sm text-muted">
+            These actions remove content and ask for confirmation first.
+          </p>
+        </div>
         {error?.zone === "danger" ? (
           <ErrorAlert message={error.message} />
         ) : null}

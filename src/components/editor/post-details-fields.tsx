@@ -1,5 +1,6 @@
 import type { PostCategory } from "@/generated/prisma/enums";
 import { POST_CATEGORIES } from "@/config/platforms";
+import Checkbox from "@/components/editor/checkbox";
 
 type PostDetailsFieldsProps = {
   title: string;
@@ -78,12 +79,10 @@ export default function PostDetailsFields({
         </select>
         </div>
         <label className="flex h-10 items-center gap-2 rounded-md border border-border bg-background px-3 py-0 text-sm text-foreground">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={isSponsored}
             disabled={isSubmitting}
-            onChange={(event) => onSponsoredChange(event.target.checked)}
-            className="h-4 w-4 accent-primary"
+            onChange={onSponsoredChange}
           />
           Mark as sponsored
         </label>

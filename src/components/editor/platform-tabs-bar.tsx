@@ -9,6 +9,7 @@ import type {
   EditorPlatformLimits,
   EditorTargetStatus,
 } from "@/components/editor/editor-types";
+import { CheckIcon } from "@/components/editor/checkbox";
 import { PlatformStatusDot } from "@/components/posts/status-badge";
 
 type PlatformTabsBarProps = {
@@ -82,17 +83,7 @@ export default function PlatformTabsBar({
                       : "border-border bg-background"
                   }`}
                 >
-                  {isEnabled ? (
-                    <svg viewBox="0 0 16 16" fill="none" className="h-3 w-3">
-                      <path
-                        d="m3.5 8 3 3 6-6"
-                        stroke="currentColor"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                      />
-                    </svg>
-                  ) : null}
+                  {isEnabled ? <CheckIcon /> : null}
                 </span>
               </button>
             ) : null}

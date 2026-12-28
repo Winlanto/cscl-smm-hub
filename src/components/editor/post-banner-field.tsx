@@ -1,6 +1,7 @@
 "use client";
 
 import { type ChangeEvent, type DragEvent, useRef, useState } from "react";
+import BannerDialog from "@/components/editor/banner-dialog";
 
 type PostBannerFieldProps = {
   file: File | null;
@@ -28,31 +29,54 @@ export default function PostBannerField({
   existingBannerUrl = null,
 }: PostBannerFieldProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const bannerUrl = previewUrl ?? existingBannerUrl;
+  const openBanner = () => dialogRef.current?.showModal();
+  const bannerThumbnail = bannerUrl ? (
+    <>
+      <button
+        type="button"
+        aria-label="View full banner"
+        onClick={openBanner}
+        className="aspect-video w-full shrink-0 cursor-zoom-in overflow-hidden rounded-md border border-border bg-background outline-none transition-colors hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary sm:w-44"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={bannerUrl} alt="" className="h-full w-full object-cover" />
+      </button>
+      <BannerDialog ref={dialogRef} src={bannerUrl} />
+    </>
+  ) : null;
 
   if (readOnly) {
     return (
       <div className="flex min-w-0 flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-foreground">
-            Banner Image
-          </span>
-          <span className="rounded-full bg-border/50 px-2.5 py-1 text-xs font-medium text-muted">
-            Locked after publishing
-          </span>
-        </div>
-        {existingBannerUrl ? (
-          <div className="mx-auto w-fit max-w-full overflow-hidden rounded-lg border border-border bg-background/40">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={existingBannerUrl}
-              alt="Post banner"
-              className="block max-h-72 w-auto max-w-full object-contain"
-            />
+        <p className="text-sm font-medium text-foreground">Banner image</p>
+        {bannerUrl ? (
+          <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-3 sm:flex-row sm:items-center">
+            {bannerThumbnail}
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">
+                  Current banner
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  Locked after publishing. To change it, use Unpublish to Draft
+                  in the Danger Zone.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openBanner}
+                className="rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-border/50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                View banner
+              </button>
+            </div>
           </div>
         ) : (
           <p className="rounded-lg border border-dashed border-border bg-background px-4 py-3 text-xs text-muted">
-            No banner attached
+            No banner attached. Locked after publishing.
           </p>
         )}
       </div>
@@ -90,16 +114,9 @@ export default function PostBannerField({
         onChange={handleFileChange}
         className="sr-only"
       />
-      {previewUrl || existingBannerUrl ? (
+      {bannerUrl ? (
         <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-3 sm:flex-row sm:items-center">
-          <div className="aspect-video w-full shrink-0 overflow-hidden rounded-md border border-border bg-background sm:w-44">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={previewUrl ?? existingBannerUrl ?? ""}
-              alt={previewUrl ? "Selected banner preview" : "Current banner"}
-              className="h-full w-full object-cover"
-            />
-          </div>
+          {bannerThumbnail}
           <div className="flex min-w-0 flex-1 flex-col gap-3">
             <div className="min-w-0">
               <p
@@ -123,7 +140,7 @@ export default function PostBannerField({
                     fileInputRef.current.click();
                   }
                 }}
-                className="rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-border/50"
+                className="rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-border/50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Replace
               </button>
@@ -135,7 +152,7 @@ export default function PostBannerField({
                   }
                   onRemove();
                 }}
-                className="rounded-md border border-border px-3 py-2 text-sm font-medium text-muted transition-colors hover:bg-border/50 hover:text-foreground"
+                className="rounded-md border border-danger/40 px-3 py-2 text-sm font-medium text-danger transition-colors hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Remove
               </button>
