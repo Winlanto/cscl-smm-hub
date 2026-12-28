@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+const DEFAULT_CSCL_OPEN_API_URL = "https://api.nvassiljev.com/cscl/v1/open";
+
+// An empty line such as `KEY=""` in a .env file counts as "not set"
+const blankToUndefined = (value: unknown) =>
+  typeof value === "string" && value.trim().length === 0 ? undefined : value;
+
 // This file defines the environment variable schema using Zod and validates the environment variables at runtime. It ensures that all required environment variables are present and correctly formatted, throwing an error if any validation fails.
 const envSchema = z.object({
   NODE_ENV: z
@@ -70,6 +76,18 @@ const envSchema = z.object({
       /^(@[A-Za-z0-9_]+|-?\d+)$/,
       "TELEGRAM_CHAT_ID must be @channel_username or numeric chat ID (e.g. -100...)",
     ),
+  CSCL_OPEN_API_URL: z.preprocess(
+    blankToUndefined,
+    z
+      .url("CSCL_OPEN_API_URL must be a valid URL")
+      .default(DEFAULT_CSCL_OPEN_API_URL)
+      .transform((url) => url.replace(/\/+$/, "")),
+  ),
+  // Optional so local dev, tests and CI builds run without the secret; the SITE adapter reports it when missing
+  CSCL_OPEN_API_KEY: z.preprocess(
+    blankToUndefined,
+    z.string().trim().min(1).optional(),
+  ),
 });
 
 // Infer the TypeScript type from the Zod schema for better type safety throughout the application.

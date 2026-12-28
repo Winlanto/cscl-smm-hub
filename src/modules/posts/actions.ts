@@ -23,6 +23,7 @@ import {
   type EditPublishedPostInput,
 } from "./schema";
 import { getSocialAdapter } from "@/services/social";
+import { isActivePostCategory } from "@/config/platforms";
 import type {
   Post,
   PostStatus,
@@ -151,7 +152,9 @@ export async function getPresignedUploadUrl(input: {
 
 // Helper function to publish a post to its targets. It iterates over the targets, uses the appropriate social adapter to publish the content, and updates the database with the results. It also handles partial successes and failures, ensuring that the post's status is updated accordingly.
 async function publishPostTargets(
-  post: Pick<Post, "id" | "title"> & { targets: PostTarget[] },
+  post: Pick<Post, "id" | "title" | "isSponsored"> & {
+    targets: PostTarget[];
+  },
   mediaUrls: string[],
 ): Promise<ActionResult<{ id: string }>> {
   const deliveryResults = await Promise.allSettled(
@@ -164,6 +167,7 @@ async function publishPostTargets(
             text: target.content,
             mediaUrls,
             channelKey: target.channelKey,
+            isSponsored: post.isSponsored,
             ...(metadata !== undefined ? { metadata } : {}),
           })
         : {
@@ -705,11 +709,12 @@ export async function editPublishedPost(
       const message = parsed.error.issues[0]?.message ?? "Invalid input data.";
       return { success: false, error: message };
     }
-    if (parsed.data.category !== post.category) {
-      return {
-        success: false,
-        error: "Category cannot be changed after publishing.",
-      };
+    // An archived category may stay on the post, but cannot be newly picked
+    if (
+      parsed.data.category !== post.category &&
+      !isActivePostCategory(parsed.data.category)
+    ) {
+      return { success: false, error: "Selected category is archived." };
     }
     for (const existingTarget of post.targets) {
       if (
@@ -774,6 +779,7 @@ export async function editPublishedPost(
           text: content,
           mediaUrls,
           channelKey: target.channelKey,
+          isSponsored: parsed.data.isSponsored ?? post.isSponsored,
           ...(metadata !== undefined ? { metadata } : {}),
         };
         if (adapter?.editStrategy === "REPLACE_ON_EDIT" && recreate) {
@@ -842,6 +848,7 @@ export async function editPublishedPost(
               where: { id: post.id },
               data: {
                 title: parsed.data.title,
+                category: parsed.data.category,
                 ...(parsed.data.isSponsored !== undefined
                   ? { isSponsored: parsed.data.isSponsored }
                   : {}),

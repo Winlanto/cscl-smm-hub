@@ -67,6 +67,7 @@ export const PLATFORM_REGISTRY = {
 export const ACTIVE_PLATFORMS = [
   "DISCORD",
   "TELEGRAM",
+  "SITE",
 ] as const satisfies readonly Platform[];
 
 export type ActivePlatform = (typeof ACTIVE_PLATFORMS)[number];
@@ -285,6 +286,28 @@ const TELEGRAM_MARKDOWN_RULES = [
   { pattern: /^>[ \t]?/gm, replacement: "" },
 ] as const;
 
+// The article body is sent as HTML, so SITE counts the visible text without the Markdown syntax
+const SITE_MARKDOWN_RULES = [
+  // [label](<https://...>) -> label, <https://...> -> https://...
+  { pattern: /\[([^\]\n]+)\]\(<https?:\/\/[^<>\s]+>\)/g, replacement: "$1" },
+  { pattern: /<(https?:\/\/[^<>\s]+)>/g, replacement: "$1" },
+  // horizontal rule, heading and list markers
+  { pattern: /^ {0,3}(?:-{3,}|\*{3,}|_{3,})[ \t]*$/gm, replacement: "" },
+  { pattern: /^ {0,3}#+[ \t]+/gm, replacement: "" },
+  { pattern: /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/gm, replacement: "" },
+  ...TELEGRAM_MARKDOWN_RULES,
+] as const;
+
+function stripMarkdown(
+  rules: ReadonlyArray<{ pattern: RegExp; replacement: string }>,
+  text: string,
+): string {
+  return rules.reduce(
+    (acc, rule) => acc.replace(rule.pattern, rule.replacement),
+    text,
+  );
+}
+
 // Function to measure the character count for a specific platform, applying platform-specific rules for counting characters based on formatting and content
 function measurePlatformCharCount(
   platform: Platform,
@@ -292,14 +315,12 @@ function measurePlatformCharCount(
 ): number {
   switch (platform) {
     case "TELEGRAM":
-      return TELEGRAM_MARKDOWN_RULES.reduce(
-        (acc, rule) => acc.replace(rule.pattern, rule.replacement),
-        formattedText,
-      ).length;
+      return stripMarkdown(TELEGRAM_MARKDOWN_RULES, formattedText).length;
+    case "SITE":
+      return stripMarkdown(SITE_MARKDOWN_RULES, formattedText).length;
     case "DISCORD":
     case "TWITTER":
     case "FACEIT":
-    case "SITE":
       return formattedText.length;
   }
 }

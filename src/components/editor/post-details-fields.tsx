@@ -8,7 +8,6 @@ type PostDetailsFieldsProps = {
   onCategoryChange: (category: PostCategory) => void;
   isSponsored: boolean;
   onSponsoredChange: (isSponsored: boolean) => void;
-  isLocked?: boolean;
   isSubmitting?: boolean;
 };
 
@@ -19,7 +18,6 @@ export default function PostDetailsFields({
   onCategoryChange,
   isSponsored,
   onSponsoredChange,
-  isLocked = false,
   isSubmitting = false,
 }: PostDetailsFieldsProps) {
   return (
@@ -58,7 +56,7 @@ export default function PostDetailsFields({
           id="post-category"
           name="category"
           value={category}
-          disabled={isLocked || isSubmitting}
+          disabled={isSubmitting}
           onChange={(event) => {
             const selectedCategory = POST_CATEGORIES.find(
               (postCategory) => postCategory.key === event.target.value,

@@ -58,6 +58,7 @@ export function usePostEditorForm({
       targetContents: {
         DISCORD: initialValues?.targetContents?.DISCORD ?? "",
         TELEGRAM: initialValues?.targetContents?.TELEGRAM ?? "",
+        SITE: initialValues?.targetContents?.SITE ?? "",
       },
       discordChannelKey: normalizedChannelKey,
     },
@@ -83,9 +84,9 @@ export function usePostEditorForm({
   });
 
   const setCategory = (nextCategory: PostCategory) => {
-    if (isLocked) return;
     form.setValue("category", nextCategory, { shouldDirty: true });
-    if (!hasManualDiscordChannelRef.current) {
+    // The channel of a published message cannot move, whatever the category
+    if (!isLocked && !hasManualDiscordChannelRef.current) {
       form.setValue(
         "discordChannelKey",
         getDefaultDiscordChannelKey(nextCategory),

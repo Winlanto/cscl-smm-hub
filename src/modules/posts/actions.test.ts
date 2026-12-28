@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { editPublishedPost, unpublishPost } from "./actions";
+import {
+  createPost as createPostAction,
+  editPublishedPost,
+  unpublishPost,
+} from "./actions";
 
 const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
@@ -14,19 +18,27 @@ const mocks = vi.hoisted(() => ({
   getSocialAdapter: vi.fn(),
   deleteImageFromR2: vi.fn(),
   revalidatePath: vi.fn(),
+  postCreate: vi.fn(),
+  discordPublish: vi.fn(),
+  isActivePostCategory: vi.fn(),
 }));
 
 // X and FACEIT have no adapters yet, so they are enabled here to exercise REPLACE_ON_EDIT
 vi.mock("@/config/platforms", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/config/platforms")>()),
   ACTIVE_PLATFORMS: ["DISCORD", "TELEGRAM", "TWITTER", "FACEIT"],
+  isActivePostCategory: mocks.isActivePostCategory,
 }));
 vi.mock("@/config/env", () => ({
   env: { R2_PUBLIC_URL: "https://cdn.cscl.gg" },
 }));
 vi.mock("@/lib/db", () => ({
   db: {
-    post: { findUnique: mocks.findUnique, update: mocks.postUpdate },
+    post: {
+      create: mocks.postCreate,
+      findUnique: mocks.findUnique,
+      update: mocks.postUpdate,
+    },
     postTarget: { update: mocks.targetUpdate },
     $transaction: mocks.transaction,
   },
@@ -201,6 +213,19 @@ describe("editPublishedPost", () => {
       ],
     });
 
+  const editCategory = (category: "ANNOUNCEMENTS" | "CS2_NEWS") =>
+    editPublishedPost({
+      id: "post-1",
+      title: "Title",
+      category,
+      hasMedia: false,
+      targets: [
+        { platform: "DISCORD", content: "old" },
+        // @ts-expect-error TWITTER is mocked as active; it has no adapter yet
+        { platform: "TWITTER", content: "old" },
+      ],
+    });
+
   const twitterWrite = () =>
     mocks.targetUpdate.mock.calls.find(
       ([args]) => args.where.id === "target-TWITTER",
@@ -233,11 +258,69 @@ describe("editPublishedPost", () => {
             publish: mocks.twitterPublish,
           },
     );
+    mocks.isActivePostCategory.mockReturnValue(true);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("saves a new category without touching the Discord channel", async () => {
+    const result = await editCategory("CS2_NEWS");
+
+    expect(result.success).toBe(true);
+    expect(mocks.postUpdate).toHaveBeenCalledWith({
+      where: { id: "post-1" },
+      data: { title: "Title", category: "CS2_NEWS" },
+    });
+    expect(mocks.discordEdit).toHaveBeenCalledWith(
+      "discord-1",
+      expect.objectContaining({ channelKey: "default" }),
+    );
+  });
+
+  it("rejects switching to an archived category", async () => {
+    mocks.isActivePostCategory.mockReturnValue(false);
+
+    const result = await editCategory("CS2_NEWS");
+
+    expect(result).toEqual({
+      success: false,
+      error: "Selected category is archived.",
+    });
+    expect(mocks.discordEdit).not.toHaveBeenCalled();
+    expect(mocks.postUpdate).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unchanged category even when it is archived", async () => {
+    mocks.isActivePostCategory.mockReturnValue(false);
+
+    const result = await editCategory("ANNOUNCEMENTS");
+
+    expect(result.success).toBe(true);
+  });
+
+  it("forwards isSponsored to adapter.edit, falling back to the saved value", async () => {
+    await edit();
+    expect(mocks.discordEdit).toHaveBeenLastCalledWith(
+      "discord-1",
+      expect.objectContaining({ isSponsored: true }),
+    );
+
+    mocks.findUnique.mockResolvedValue({
+      id: "post-1",
+      status: "PUBLISHED",
+      category: "ANNOUNCEMENTS",
+      isSponsored: true,
+      mediaUrls: [],
+      targets: [published("DISCORD", "discord-1")],
+    });
+    await editCategory("ANNOUNCEMENTS");
+    expect(mocks.discordEdit).toHaveBeenLastCalledWith(
+      "discord-1",
+      expect.objectContaining({ isSponsored: true }),
+    );
   });
 
   it.each([undefined, false])(
@@ -306,7 +389,12 @@ describe("editPublishedPost", () => {
     });
     expect(mocks.postUpdate).toHaveBeenCalledWith({
       where: { id: "post-1" },
-      data: { title: "Title", isSponsored: true, status: "PARTIAL" },
+      data: {
+        title: "Title",
+        category: "ANNOUNCEMENTS",
+        isSponsored: true,
+        status: "PARTIAL",
+      },
     });
   });
 
@@ -333,7 +421,51 @@ describe("editPublishedPost", () => {
     expect(mocks.targetUpdate).not.toHaveBeenCalled();
     expect(mocks.postUpdate).toHaveBeenCalledWith({
       where: { id: "post-1" },
-      data: { title: "Title", isSponsored: true },
+      data: { title: "Title", category: "ANNOUNCEMENTS", isSponsored: true },
     });
+  });
+});
+
+describe("createPost", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.isActivePostCategory.mockReturnValue(true);
+    mocks.postCreate.mockResolvedValue({
+      id: "post-1",
+      title: "Title",
+      isSponsored: true,
+      targets: [
+        {
+          id: "target-discord",
+          platform: "DISCORD",
+          channelKey: "announcements",
+          content: "copy",
+          metadata: null,
+        },
+      ],
+    });
+    mocks.discordPublish.mockResolvedValue({
+      success: true,
+      externalId: "discord-1",
+    });
+    mocks.getSocialAdapter.mockReturnValue({ publish: mocks.discordPublish });
+  });
+
+  it("forwards isSponsored to adapter.publish", async () => {
+    const result = await createPostAction({
+      title: "Title",
+      category: "ANNOUNCEMENTS",
+      isSponsored: true,
+      targets: [
+        { platform: "DISCORD", content: "copy", channelKey: "announcements" },
+      ],
+      mediaUrls: [],
+      intent: "publish",
+    });
+
+    expect(result.success).toBe(true);
+    expect(mocks.discordPublish).toHaveBeenCalledWith(
+      expect.objectContaining({ isSponsored: true }),
+    );
   });
 });

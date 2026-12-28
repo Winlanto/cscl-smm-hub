@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACTIVE_PLATFORMS,
   DISCORD_CHANNELS,
+  evaluatePlatformLimits,
   getDefaultDiscordChannelKey,
   getDiscordChannelByKey,
   getEditStrategy,
@@ -45,5 +47,22 @@ describe("Task 2.2 post and Discord registries", () => {
     expect(isActiveDiscordChannelKey("league-standings")).toBe(false);
     expect(isActiveDiscordChannelKey("unknown")).toBe(false);
     expect(isActiveDiscordChannelKey("announcements")).toBe(true);
+  });
+});
+
+describe("CSCL Website limits", () => {
+  it("is an active platform", () => {
+    expect(ACTIVE_PLATFORMS).toContain("SITE");
+  });
+
+  it("does not prepend the title and counts only visible text", () => {
+    const limits = evaluatePlatformLimits({
+      platform: "SITE",
+      title: "Sent separately",
+      text: "## Head\n- **bold**\n> [label](<https://cscl.gg>)\n<https://a.gg>",
+    });
+
+    expect(limits.formattedText).not.toContain("Sent separately");
+    expect(limits.charCount).toBe("Head\nbold\nlabel\nhttps://a.gg".length);
   });
 });

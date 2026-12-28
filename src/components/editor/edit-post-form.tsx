@@ -79,6 +79,7 @@ export default function EditPostForm({ post }: EditPostFormProps) {
       targetContents: {
         DISCORD: initialTargetContents.DISCORD ?? "",
         TELEGRAM: initialTargetContents.TELEGRAM ?? "",
+        SITE: initialTargetContents.SITE ?? "",
       },
       discordChannelKey: initialDiscordTarget?.channelKey ?? "announcements",
     },
@@ -405,7 +406,8 @@ export default function EditPostForm({ post }: EditPostFormProps) {
 
           {!isDraft ? (
             <p className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">
-              Banner and platform toggles are locked after a post leaves DRAFT.
+              Banner, Discord channel and platform toggles are locked after a post
+              leaves DRAFT.
               PUBLISHED platform content can be updated in place; remove a
               platform using its action in Platform Delivery.
             </p>
@@ -422,7 +424,6 @@ export default function EditPostForm({ post }: EditPostFormProps) {
             onSponsoredChange={(nextValue) => {
               form.setValue("isSponsored", nextValue, { shouldDirty: true });
             }}
-            isLocked={isLocked}
             isSubmitting={isBusy}
           />
 

@@ -7,6 +7,7 @@ export interface PublishPayload {
   text: string;
   mediaUrls: string[];
   channelKey: string;
+  isSponsored?: boolean;
   metadata?: Record<string, unknown>;
 }
 
