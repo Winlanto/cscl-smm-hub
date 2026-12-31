@@ -12,7 +12,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # CSCL SMM Hub — AI Engineering Rules
 
-Single Source of Truth: `docs/ARCHITECTURE.md` (v2.10). Read relevant sections before modifying code; never invent technologies outside the approved Zero-Bloat stack.
+Single Source of Truth: `docs/ARCHITECTURE.md` (v2.11). Read relevant sections before modifying code; never invent technologies outside the approved Zero-Bloat stack.
 
 ## 1. Approved Stack (2026)
 
@@ -80,7 +80,7 @@ npm test
 
 - Keep changes limited to the requested files and behavior; preserve unrelated
   working code and existing documentation sections.
-- Treat `docs/ARCHITECTURE.md` v2.10 as the source of truth when project details
+- Treat `docs/ARCHITECTURE.md` v2.11 as the source of truth when project details
   differ elsewhere.
 - Never add packages unless explicitly requested.
 
